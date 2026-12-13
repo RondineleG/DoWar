@@ -6,13 +6,13 @@ const url = process.env.DOWAR_URL ?? 'http://localhost:3000/';
 const headlessArgs = ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const browser = await chromium.launch({ executablePath: process.env.DOWAR_CHROMIUM, args: headlessArgs });
 const errors = [];
-const map = JSON.parse(await readFile(new URL('../../src/Core/DoWar.Core/Maps/Orla.json', import.meta.url)));
+const map = JSON.parse(await readFile(new URL('../../src/Core/DoWar.Core/Maps/Brasil.json', import.meta.url)));
 
 async function client(options) {
     const page = await browser.newPage(options);
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
-    await page.getByRole('heading', { name: 'Arquipélago de Orla', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Brasil', exact: true }).waitFor();
     return page;
 }
 
@@ -27,7 +27,8 @@ async function local() {
         markers.map(marker => marker.getAttribute('aria-label').includes(', Você,')));
     const origin = map.territories.find(territory => owners[territory.id] && territory.neighbors.some(id => !owners[id]));
     const target = map.territories[origin.neighbors.find(id => !owners[id])];
-    const select = territory => page.locator('.map-marker').filter({ hasText: territory.name }).click();
+    const markers = page.locator('.map-marker');
+    const select = territory => markers.nth(territory.id).click();
     await select(origin);
     await page.getByRole('button', { name: 'Reforçar' }).click();
     await page.getByRole('heading', { name: 'Operações', exact: true }).waitFor();
@@ -55,9 +56,13 @@ async function fallbackAndHotSeat() {
         };
     });
     await page.goto(url);
-    await page.getByRole('heading', { name: 'Arquipélago de Orla' }).waitFor();
-    await page.getByRole('button', { name: 'Territórios', exact: true }).click();
-    assert.equal(await page.locator('.territory-list-item').count(), 24);
+    await page.getByRole('heading', { name: 'Brasil' }).waitFor();
+    await page.getByRole('button', { name: 'Estados e DF', exact: true }).click();
+    assert.equal(await page.locator('.territory-list-item').count(), 27);
+    await page.getByRole('button', { name: 'Cidades', exact: true }).click();
+    assert.equal(await page.locator('.city-list-item').count(), 49);
+    await page.getByRole('button', { name: /Boa Vista.*500\.965/ }).waitFor();
+    await page.getByRole('button', { name: /Brasília/ }).click();
     assert.ok(await page.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
     await page.getByRole('button', { name: 'Nova partida' }).click();
     await page.getByRole('radio', { name: /Hot-seat/ }).check();

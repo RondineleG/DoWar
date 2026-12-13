@@ -37,6 +37,10 @@ else if (game is { } match)
             <div>
                 <div class="match-mode"><span class="signal-dot"></span>@Mode</div>
                 <h1>@match.Map.Name</h1>
+                @if (match.Map.Scenario == GameScenario.Brazil)
+                {
+                    <p class="scenario-note">26 estados e Distrito Federal <span aria-hidden="true">·</span> 5 regiões</p>
+                }
             </div>
             <div class="round-indicator" aria-label="@($"Rodada {match.Round} de {match.MaxRounds}")">
                 <span>RODADA</span>
@@ -53,7 +57,7 @@ else if (game is { } match)
         }
         <div class="game-grid" inert="@match.AwaitingHandoff">
             <div class="primary-column">
-                <MapView Game="match" Selected="selection" Origin="origin" OnSelect="SelectTerritory" />
+                <MapView @key="match.Map.Scenario" Game="match" Selected="selection" Origin="origin" OnSelect="SelectTerritory" />
                 <section class="panel activity" aria-labelledby="activity-heading">
                     <div class="panel-heading"><h2 id="activity-heading"><span class="section-icon" aria-hidden="true">≋</span> Registro da partida</h2><span class="muted small">Últimos eventos</span></div>
                     <div class="event-list" role="log" aria-label="Últimos eventos">
@@ -142,7 +146,7 @@ else if (dialog == "help")
 {
     <ModalFrame Heading="Como jogar" OnClose="CloseDialog">
         <div class="help-rules">
-            <p><strong>01 · Reforce</strong> Selecione um território próprio e distribua as tropas do turno. Territórios conectados a um depósito próprio contam para o bônus.</p>
+            <p><strong>01 · Reforce</strong> Selecione um território próprio e distribua as tropas do turno. Territórios conectados a @(game?.Map.Scenario == GameScenario.Brazil ? "um polo logístico próprio" : "um depósito próprio") contam para o bônus.</p>
             <p><strong>02 · Opere</strong> Escolha uma origem e um vizinho. Cada ataque ou movimento usa uma das três ações do turno. Preserve uma tropa de guarda na origem.</p>
             <p><strong>03 · Ataque</strong> Cada lado rola um dado. O ataque soma as tropas comprometidas, e a defesa soma até três tropas. A defesa vence o empate. Ao eliminar a guarnição, as tropas comprometidas ocupam o território.</p>
             <p><strong>04 · Encerre</strong> Cumpra sua missão secreta ao fim do turno. A partida também termina quando resta uma facção ou quando a última rodada termina em empate.</p>

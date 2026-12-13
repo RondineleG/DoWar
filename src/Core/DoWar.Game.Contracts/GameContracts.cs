@@ -4,17 +4,21 @@ public enum TurnPhase { Reinforcements, Operations, Finished }
 public enum CommandKind { Reinforce, Attack, Move, EndTurn }
 public enum EventKind { TurnStarted, Reinforced, Moved, Attacked, Conquered, Eliminated, Finished }
 public enum FinishReason { Objective, LastPlayer, Draw }
+public enum GameScenario { Orla, Brazil }
 public enum ObjectiveKind { ConnectedExpansion, RegionalControl, DepotNetwork, DistributedPresence }
 
 public record MapPoint(double X, double Y);
+public record MapPolygon(MapPoint[] Boundary, MapPoint[][]? Holes = null);
+public record CityDefinition(string Name, int Population, MapPoint Location, bool LogisticsHub);
 public record TerritoryDefinition(int Id, string Name, int Region, bool Depot, int[] Neighbors,
-    MapPoint Center, MapPoint[] Outline);
+    MapPoint Center, MapPoint[] Outline, string? Code = null, MapPolygon[]? Geometry = null,
+    CityDefinition[]? Cities = null, MapPoint? Marker = null);
 public record RegionDefinition(int Id, string Name, MapPoint Label);
 public record MapDefinition(string Name, int Width, int Height, RegionDefinition[] Regions,
-    TerritoryDefinition[] Territories);
+    TerritoryDefinition[] Territories, GameScenario Scenario = GameScenario.Orla, int? PopulationYear = null);
 
 public record SeatOptions(string Name, bool IsBot);
-public record GameOptions(IReadOnlyList<SeatOptions> Seats, int Seed);
+public record GameOptions(IReadOnlyList<SeatOptions> Seats, int Seed, GameScenario Scenario = GameScenario.Brazil);
 public record GameCommand(CommandKind Kind, int Origin = 0, int Target = 0, int Amount = 0);
 public record CommandResult(bool Accepted, string? Error = null);
 public record TerritoryView(int Id, int Owner, int Troops, bool Supplied);

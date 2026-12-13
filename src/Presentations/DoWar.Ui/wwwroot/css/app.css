@@ -35,9 +35,9 @@
         linear-gradient(#92b2a510 1px, transparent 1px) center / 32px 32px,
         radial-gradient(ellipse at 52% 53%, #283c3b 0%, #202e30 51%, #162124 87%);
 }
-.map-clip { aspect-ratio: 1040 / 640; overflow: hidden; }
+.map-clip { aspect-ratio: var(--map-aspect, 1040 / 640); overflow: hidden; }
 .map-clip.pannable { overflow: auto; scrollbar-width: thin; scrollbar-color: #667776 #1e282a; }
-.map-world { position: relative; width: calc(100% * var(--zoom)); aspect-ratio: 1040 / 640; }
+.map-world { position: relative; width: calc(100% * var(--zoom)); aspect-ratio: var(--map-aspect, 1040 / 640); }
 .map-world::before { position: absolute; inset: 3%; content: ""; border: 1px solid #88a2992b; pointer-events: none; }
 .map-bounds { position: absolute; inset: 3% 2.5%; border: 1px solid #748b8221; pointer-events: none; }
 .map-banks {
@@ -220,4 +220,47 @@
     .online-entry { padding: 0 6px; min-height: 34px; font-size: 11px; }
     .online-entry span { display: none; }
     .header-actions { gap: 4px; }
+}
+
+.scenario-note { margin-top: 7px; color: var(--muted); font-size: 12px; }
+.scenario-note span { margin: 0 2px; color: var(--accent); }
+.brazil-map .region-name { color: #a5b7ad; font-size: clamp(7px, 1.15vw, 12px); letter-spacing: .20em; }
+.brazil-map .map-marker { min-width: 35px; min-height: 24px; transform: translate(-50%, -50%); }
+.brazil-map .troop-pin { gap: 4px; padding: 0 5px; }
+.state-code { color: #e8e3d3; font: 650 10px var(--mono); }
+.brazil-map .troop-pin strong { color: var(--faction); }
+.brazil-map .map-marker:hover .troop-pin strong,
+.brazil-map .selected-marker .troop-pin strong { color: #fff1d1; }
+.map-leader { position: absolute; left: var(--x); top: var(--y); width: var(--length); border-top: 1px solid #dfdbb66b; transform: rotate(var(--angle)); transform-origin: left; }
+.map-city-layer { position: absolute; inset: 0; pointer-events: none; }
+.city-point { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: grid; align-items: center; }
+.city-point i, .city-legend-key { width: 5px; height: 5px; border-radius: 50%; background: #fbdfaeee; box-shadow: 0 0 0 1px #161f1b; }
+.city-point span { position: absolute; left: 8px; top: 5px; display: none; white-space: nowrap; color: #f9e5bd; text-shadow: 0 1px 2px #080d0d, 0 0 2px #080d0d; font: 650 10px var(--ui); }
+.city-point.city-hub i { width: 7px; height: 7px; border: 1px solid #fff0cd; border-radius: 0; transform: rotate(45deg); background: #d6a465; }
+.close-up .city-point.city-hub span, .city-point.selected-city-state.city-hub span { display: block; }
+.city-toggle[aria-pressed="true"] { color: var(--accent-light); border-color: #ab8d5c; }
+.city-directory-heading { padding: 14px 15px 3px; }
+.city-directory-heading h3 { font: 20px var(--display); }
+.city-directory-heading p { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.city-directory h4 { margin: 7px 0; color: var(--accent-light); font-size: 13px; }
+.city-population { margin-left: auto; font: 12px var(--mono); }
+.city-list-pip { min-width: 13px; color: #d3c19b; text-align: center; font-size: 8px; }
+.city-list-hub { color: var(--accent-light); font-size: 15px; }
+.territory-cities { margin-top: 7px; color: var(--muted); font-size: 11px; }
+.territory-cities summary { cursor: pointer; padding: 3px 0; }
+.territory-cities ul { display: grid; gap: 3px; margin: 4px 0 0; padding: 0 0 0 13px; }
+.territory-cities li small { margin-left: 6px; }
+@media (max-width: 600px) {
+    .brazil-map .map-footer { gap: 8px; padding-inline: 8px; font-size: 10px; white-space: normal; }
+    .brazil-map .map-scale { font-size: 9px; white-space: nowrap; }
+    .brazil-map .region-name { font-size: 7px; }
+    .brazil-map .map-marker { padding: 0; min-width: 18px; min-height: 18px; }
+    .brazil-map .troop-pin { min-width: 18px; min-height: 16px; gap: 2px; padding-inline: 2px; }
+    .brazil-map .faction-shape { font-size: 6px; }
+    .brazil-map .state-code { font-size: 7px; }
+    .brazil-map .troop-pin strong { font-size: 9px; }
+    .city-point i { width: 3px; height: 3px; }
+    .city-point.city-hub i { width: 4px; height: 4px; }
+    .city-point.city-hub span, .city-point.selected-city-state.city-hub span { display: none; }
+    .close-up .city-point.city-hub span { display: block; }
 }

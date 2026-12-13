@@ -43,9 +43,24 @@
                     </span>
                     <span class="territory-facts">
                         <span>@(selected.Supplied ? "Abastecido" : "Sem abastecimento")</span>
-                        @if (territory.Depot) { <span class="depot-label">◇ Depósito</span> }
+                        @if (territory.Depot) { <span class="depot-label">◇ @(Game.Map.Scenario == GameScenario.Brazil ? "Polo logístico" : "Depósito")</span> }
                     </span>
                 </div>
+            }
+
+            @if (Selected is { } location && Game.Map.Territories[location.Id].Cities is { Length: > 0 } cities)
+            {
+                <details class="territory-cities" @key="location.Id">
+                    <summary>@cities.Length @(cities.Length == 1 ? "cidade acima de 500 mil" : "cidades acima de 500 mil")</summary>
+                    <ul>
+                        @foreach (var city in cities)
+                        {
+                            <li><span>@city.Name</span>
+                                @if (city.LogisticsHub) { <small class="depot-label">Polo logístico</small> }
+                            </li>
+                        }
+                    </ul>
+                </details>
             }
 
             @if (Game.Phase == TurnPhase.Reinforcements)

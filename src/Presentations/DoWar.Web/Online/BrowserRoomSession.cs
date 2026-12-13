@@ -150,9 +150,11 @@ public sealed class BrowserRoomSession(HttpClient http, NavigationManager naviga
 
     private async Task Refresh(RoomCredentials account, CancellationToken token)
     {
-        var reply = await Request(HttpMethod.Get, $"api/rooms/{account.Code}", null, account, token);
+        var path = $"api/rooms/{account.Code}";
+        if (Snapshot is { } snapshot) path += $"?revision={snapshot.Version}";
+        var reply = await Request(HttpMethod.Get, path, null, account, token);
         if (credentials != account || token.IsCancellationRequested) return;
-        var reconnecting = reply.Room is null;
+        var reconnecting = reply.Room is null && !reply.Unchanged;
         var notify = Reconnecting != reconnecting;
         Reconnecting = reconnecting;
         if (reply.Room is { } room && (Snapshot is null || room.Version > Snapshot.Version))
@@ -185,6 +187,7 @@ public sealed class BrowserRoomSession(HttpClient http, NavigationManager naviga
         try
         {
             using var response = await http.SendAsync(request, token);
+            if (response.StatusCode == HttpStatusCode.NoContent) return new(null, Unchanged: true);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) return new(null, "Espere um pouco antes de tentar novamente.");
             if (response.Content.Headers.ContentType?.MediaType != "application/json")
                 return new(null, "O servidor de salas está indisponível.");

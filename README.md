@@ -1,6 +1,6 @@
 # DoWar
 
-Jogo de estratégia territorial por turnos com objetivos secretos. Os jogadores disputam rotas e depósitos para abastecer seus territórios, posicionar reforços e cumprir uma missão. A primeira versão será jogável no navegador, em computador e celular.
+Jogo de estratégia territorial por turnos com objetivos secretos. No cenário **Brasil**, cada estado e o Distrito Federal são territórios disputados. Os jogadores posicionam reforços, controlam polos logísticos e cumprem missões. A versão web roda em computador e celular.
 
 ## Rodar o jogo
 
@@ -74,31 +74,52 @@ Na partida, o mapa é a área principal. No desktop, os detalhes ficam ao lado. 
 
 ## Mapa e WebGL
 
-**O mapa usa Three.js com WebGL 2** quando o navegador oferece aceleração gráfica. A versão web inclui um mapa plano de 24 territórios com câmera ortográfica, seleção por toque ou mouse, zoom e deslocamento de câmera. O `WebGLRenderer` atual do Three.js requer WebGL 2. [Implementação de referência do Three.js][three]
+**O mapa usa Three.js com WebGL 2** quando o navegador oferece aceleração gráfica. A versão web inclui um mapa plano das 27 unidades federativas do Brasil com câmera ortográfica, seleção por toque ou mouse, zoom e deslocamento de câmera. O `WebGLRenderer` atual do Three.js requer WebGL 2. [Implementação de referência do Three.js][three]
 
 - O Core guarda o grafo de regiões e rotas, incluindo vizinhanças, posse e tropas. Um arquivo visual usa os mesmos IDs para descrever geometrias, rótulos e posições. Tanto o mapa WebGL quanto a alternativa HTML/2D usam a mesma seleção e as mesmas ações da interface.
 - A Razor Class Library distribui o módulo JS e os assets junto da aplicação. O interop cria e encerra a cena, envia atualizações de estado visual e devolve o ID selecionado. Câmera, animações e detecção de clique ficam no JS, que libera o canvas e os recursos gráficos ao sair da tela.
 - Validar abertura, seleção de territórios, toque e zoom em Chromium, Firefox e Safari, incluindo um telefone Android e um iPhone. Testar também abertura sem WebGL 2 e perda de contexto. O modo HTML/2D deve permitir concluir a mesma partida quando a aceleração gráfica estiver indisponível.
 - Validar o mesmo componente no Android System WebView e no WKWebView em um teste curto de MAUI antes de confirmar Three.js como renderizador padrão do app. O resultado desse teste orienta a configuração do app, e o MVP web pode avançar pela interface compartilhada.
 
-## Regras do primeiro protótipo
+## Cenário Brasil
 
-Os números abaixo são hipóteses de jogo para validar nas primeiras partidas.
+As 27 unidades federativas seguem as cinco regiões oficiais. Estados vizinhos são ligados por divisa compartilhada na malha do IBGE. O mapa também mostra as **49 cidades acima de 500 mil habitantes** nas estimativas de 2026, incluindo Brasília como referência do Distrito Federal. Abra **Cidades** para ver a população, selecionar o respectivo estado e consultar os polos logísticos. [Malhas do IBGE][ibge-mesh] · [Estimativas da população de 2026][ibge-pop] · [Coordenadas das sedes][ibge-localidades]
 
-1. **Preparar.** O mapa tem 24 territórios, quatro regiões de seis territórios e dois depósitos fixos por região. Cada território começa com duas tropas. Cada pessoa recebe oito territórios em mesas de três ou seis em mesas de quatro. Os depósitos são distribuídos em `3/3/2` ou `2/2/2/2`, com sorteio da ordem e uma missão distinta por participante. O grafo é conectado e bidirecional, e cada região é conectada pelas próprias rotas.
-2. **Reforçar.** Um território está abastecido se pertence ao jogador e contém um depósito ou tem um caminho pela sua rede de territórios até um depósito próprio. Cada jogador recebe duas tropas, mais uma a cada quatro territórios abastecidos, com acréscimo máximo de duas. Calcula-se o total ao abrir o turno, e o jogador distribui todas as tropas nos territórios que controla antes de operar.
-3. **Operar.** Cada turno dá até três ações, divididas entre ataques e movimentos na ordem que o jogador escolher. Um movimento transfere tropas para um vizinho próprio, deixando pelo menos uma na origem. As tropas movidas podem ser usadas nas ações seguintes.
-4. **Atacar.** O jogador escolhe um vizinho inimigo e compromete de uma a três tropas, deixando uma na origem. Cada lado rola um dado de seis faces. O atacante soma a quantidade comprometida. O defensor soma o número da guarnição, limitado a três. Se o atacante vencer, a defesa perde uma tropa. Se a defesa vencer ou empatar, a origem perde uma tropa. Ao eliminar a guarnição, as tropas comprometidas ocupam o território na mesma resolução, e o abastecimento é atualizado.
-5. **Encerrar.** Quem perde o último território é eliminado. O último participante ativo vence imediatamente. A missão do jogador ativo é avaliada ao fim do seu turno. Se for cumprida, ela é revelada e a partida termina. Uma rodada termina quando todos que a começaram já jogaram ou foram eliminados. Se a 12ª rodada terminar sem vencedor, a partida empata.
+Dez cidades funcionam como polos logísticos, dois por região. O abastecimento conta para o estado que controla o polo e sua rede de estados vizinhos. Os demais marcadores identificam cidades dentro do estado.
 
-| Missão | Condição ao encerrar o turno |
+| Região | Polos logísticos |
 | --- | --- |
-| Expansão conectada | Controlar pelo menos 12 territórios, dos quais pelo menos 9 estão abastecidos. |
-| Domínio regional | Controlar uma região inteira e pelo menos 4 territórios abastecidos fora dela. |
-| Rede de depósitos | Controlar 5 depósitos em uma única rede de territórios próprios. |
-| Presença distribuída | Ter pelo menos 3 territórios abastecidos em cada uma de três regiões e controlar pelo menos 4 depósitos no total. |
+| Norte | Manaus e Belém |
+| Nordeste | Fortaleza e Salvador |
+| Sudeste | São Paulo e Rio de Janeiro |
+| Sul | Curitiba e Porto Alegre |
+| Centro-Oeste | Brasília e Campo Grande |
 
-Os bots escolhem ações legais a partir da visão da própria vaga, com acesso à própria missão e ao estado público. Testes do Core usam sementes reproduzíveis. A primeira versão usa cartas digitais de missão. Troca de cartas e recompensas por conquista podem ser avaliadas após os testes de ritmo e equilíbrio.
+### Regras
+
+1. **Preparar.** Cada UF começa com duas tropas. Em três participantes, são nove UFs por pessoa. Em quatro, três pessoas recebem sete e uma recebe seis. O sorteio distribui os dez polos em lotes cuja diferença é de no máximo um, sorteia a ordem de turno e entrega uma missão distinta por participante.
+2. **Reforçar.** Uma UF está abastecida se o jogador controla um polo dentro dela ou liga a UF a um polo próprio por uma cadeia de UFs sob seu controle. Cada jogador recebe duas tropas, mais uma a cada quatro UFs abastecidas, com acréscimo máximo de duas. O jogador distribui todas as tropas nos territórios que controla antes de operar.
+3. **Operar.** Cada turno dá até três ações, divididas entre ataques e movimentos. Um movimento transfere tropas para um vizinho próprio, deixando pelo menos uma na origem. As tropas movidas podem ser usadas nas ações seguintes.
+4. **Atacar.** O jogador escolhe um vizinho inimigo e compromete de uma a três tropas, deixando uma na origem. Cada lado rola um dado de seis faces. O atacante soma a quantidade comprometida. O defensor soma a guarnição, limitada a três. Se o atacante vencer, a defesa perde uma tropa. Se a defesa vencer ou empatar, a origem perde uma tropa. Ao eliminar a guarnição, as tropas comprometidas ocupam o território e o abastecimento é atualizado.
+5. **Encerrar.** Quem perde a última UF é eliminado. O último participante ativo vence imediatamente. A missão do jogador ativo é avaliada no fim do seu turno e revelada caso ele a cumpra. Se a 12ª rodada terminar sem vencedor, a partida empata.
+
+| Missão | Condição no encerramento do turno |
+| --- | --- |
+| Expansão nacional | Controlar 14 UFs, com pelo menos 10 abastecidas. |
+| Domínio regional | Controlar uma região inteira, pelo menos 11 UFs e 5 UFs abastecidas fora da região dominada. |
+| Corredor logístico | Controlar 6 polos em uma única rede de territórios próprios. |
+| Presença inter-regional | Controlar 5 polos e abastecer 3 UFs em cada uma de três regiões. |
+
+Os bots escolhem ações legais a partir da visão da própria vaga, com acesso à própria missão e ao estado público. Partidas online já salvas no cenário Arquipélago de Orla são retomadas com o mapa e as regras anteriores.
+
+### Atualizar os dados
+
+O arquivo `Brasil.json` é gerado a partir da malha GeoJSON de UFs, da série municipal de população estimada e do GeoPackage de localidades de 2022. Use o arquivo `BR_localidades_2022.gpkg` extraído do ZIP oficial. Antes de publicar uma atualização, rode os testes do mapa e atualize a versão de regras das novas salas caso as divisas ou os polos mudem. [Consulta da malha][ibge-mesh-api] · [Série de população de 2026][ibge-pop-api] · [GeoPackage de localidades][ibge-gpkg]
+
+```sh
+python3 tools/import_brazil.py --mesh ufs.geojson --population pop2026.json \
+  --cities BR_localidades_2022.gpkg --year 2026 --output src/Core/DoWar.Core/Maps/Brasil.json
+```
 
 ## Multiplayer e MAUI
 
@@ -119,4 +140,10 @@ Os bots escolhem ações legais a partir da visão da própria vaga, com acesso 
 [guide]: https://github.com/RondineleG/Gambs.Template/blob/main/GUIDE.md
 [gambs-tokens]: https://github.com/RondineleG/Gambs.Template/blob/main/src/Presentations/Gambs.Ui/wwwroot/css/tokens.css
 [gambs-ui]: https://github.com/RondineleG/Gambs.Template/blob/main/src/Presentations/Gambs.Ui/Gambs.Ui.csproj
+[ibge-mesh]: https://servicodados.ibge.gov.br/api/docs/malhas?versao=3
+[ibge-mesh-api]: https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo%2Bjson&qualidade=intermediaria&intrarregiao=UF
+[ibge-pop]: https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2026/
+[ibge-pop-api]: https://servicodados.ibge.gov.br/api/v3/agregados/6579/periodos/2026/variaveis/9324?localidades=N6%5Ball%5D
+[ibge-localidades]: https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/Localidades_do_Brasil/2022/
+[ibge-gpkg]: https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/Localidades_do_Brasil/2022/Localidades_Brasil_gpkg.zip
 [three]: https://github.com/mrdoob/three.js/blob/dev/src/renderers/WebGLRenderer.js

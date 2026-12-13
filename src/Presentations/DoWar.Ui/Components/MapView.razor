@@ -2,63 +2,113 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="panel map-panel" aria-labelledby="map-heading">
+<section class="panel map-panel @(IsBrazil ? "brazil-map" : null)" aria-labelledby="map-heading">
     <div class="panel-heading map-heading">
         <h2 id="map-heading"><span class="section-icon" aria-hidden="true">◈</span> Mapa tático</h2>
         <div class="map-tabs" role="group" aria-label="Visualização do mapa">
-            <button type="button" class="@(!showList ? "chosen" : null)" aria-pressed="@(!showList)" @onclick="ShowMap">Mapa</button>
-            <button type="button" class="@(showList ? "chosen" : null)" aria-pressed="@showList" @onclick="ShowList">Territórios</button>
+            <button type="button" class="@(view == MapTab.Map ? "chosen" : null)" aria-pressed="@(view == MapTab.Map)" @onclick="() => view = MapTab.Map">Mapa</button>
+            <button type="button" class="@(view == MapTab.States ? "chosen" : null)" aria-pressed="@(view == MapTab.States)" @onclick="() => view = MapTab.States">@(IsBrazil ? "Estados e DF" : "Territórios")</button>
+            @if (IsBrazil)
+            {
+                <button type="button" class="@(view == MapTab.Cities ? "chosen" : null)" aria-pressed="@(view == MapTab.Cities)" @onclick="() => view = MapTab.Cities">Cidades</button>
+            }
         </div>
     </div>
-    <div class="map-stage" hidden="@showList">
+    <div class="map-stage" style="--map-aspect:@Game.Map.Width / @Game.Map.Height" hidden="@(view != MapTab.Map)">
         <div class="map-clip @(zoom > 1 ? "pannable" : null)" @ref="viewport" tabindex="@(zoom > 1 ? "0" : null)" aria-label="Área do mapa">
             <div class="map-world" style="--zoom:@Number(zoom)">
                 <div class="map-bounds" aria-hidden="true"></div>
                 <div class="map-banks" aria-hidden="true"></div>
-                <div class="map-land" aria-hidden="true">
-                    @foreach (var definition in Game.Map.Territories)
-                    {
-                        var territory = Game.Territories[definition.Id];
-                        <button type="button" tabindex="-1" class="land-cell @(Selected == definition.Id ? "current-land" : null)"
-                            style="@PolygonStyle(definition, territory.Owner)" @onclick="() => Select(definition.Id)"></button>
-                    }
-                </div>
+                @if (!atlasReady)
+                {
+                    <div class="map-land" aria-hidden="true">
+                        @foreach (var definition in Game.Map.Territories)
+                        {
+                            var territory = Game.Territories[definition.Id];
+                            @foreach (var boundary in Boundaries(definition))
+                            {
+                                <button type="button" tabindex="-1" class="land-cell @(Selected == definition.Id ? "current-land" : null)"
+                                    style="@PolygonStyle(boundary, territory.Owner)" @onclick="() => Select(definition.Id)"></button>
+                            }
+                        }
+                    </div>
+                }
                 <canvas @ref="canvas" class="atlas-canvas" hidden="@(!atlasReady)" aria-hidden="true"></canvas>
                 <div class="map-routes" aria-hidden="true">
-                    @foreach (var route in Crossings())
+                    @if (IsBrazil)
                     {
-                        <span class="map-route" style="@RouteStyle(route.Item1, route.Item2)"></span>
+                        @foreach (var definition in Game.Map.Territories)
+                        {
+                            if (definition.Marker is { } marker)
+                            {
+                                <span class="map-leader" style="@LineStyle(definition.Center, marker)"></span>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var route in Crossings())
+                        {
+                            <span class="map-route" style="@LineStyle(route.Item1.Center, route.Item2.Center, .275)"></span>
+                        }
                     }
                 </div>
                 @foreach (var region in Game.Map.Regions)
                 {
                     <span class="region-name" style="@Coordinates(region.Label)" aria-hidden="true">@region.Name</span>
                 }
+
+                @if (IsBrazil && showCities)
+                {
+                    <div class="map-city-layer @(zoom >= 1.8 ? "close-up" : null)" aria-hidden="true">
+                        @foreach (var (state, city) in CityEntries)
+                        {
+                            <span class="city-point @(city.LogisticsHub ? "city-hub" : null) @(Selected == state.Id ? "selected-city-state" : null)"
+                                style="@Coordinates(city.Location)" title="@CityLabel(city, state)">
+                                <i></i>
+                                @if (city.LogisticsHub) { <span>@city.Name</span> }
+                            </span>
+                        }
+                    </div>
+                }
+
                 <div class="map-markers">
                     @foreach (var definition in Game.Map.Territories)
                     {
                         var territory = Game.Territories[definition.Id];
                         var owner = Game.Seats[territory.Owner];
                         <button type="button" class="map-marker @(Selected == definition.Id ? "selected-marker" : null) @(Origin == definition.Id ? "origin-marker" : null)"
-                            style="@Coordinates(definition.Center);--faction:@GamePalette.Color(territory.Owner)"
+                            style="@Coordinates(definition.Marker ?? definition.Center);--faction:@GamePalette.Color(territory.Owner)"
                             aria-label="@TerritoryLabel(definition, territory, owner)" aria-pressed="@(Selected == definition.Id)"
                             @onclick="() => Select(definition.Id)" @key="definition.Id">
-                            <span class="troop-pin"><span class="faction-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span><strong>@territory.Troops</strong></span>
-                            <span class="map-territory-name" aria-hidden="true">@definition.Name</span>
-                            @if (definition.Depot) { <span class="marker-depot" aria-hidden="true">◇</span> }
+                            <span class="troop-pin">
+                                <span class="faction-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span>
+                                @if (IsBrazil) { <span class="state-code" aria-hidden="true">@definition.Code</span> }
+                                <strong>@territory.Troops</strong>
+                            </span>
+                            @if (!IsBrazil)
+                            {
+                                <span class="map-territory-name" aria-hidden="true">@definition.Name</span>
+                                @if (definition.Depot) { <span class="marker-depot" aria-hidden="true">◇</span> }
+                            }
                         </button>
                     }
                 </div>
             </div>
         </div>
         <div class="map-compass" title="Norte" aria-hidden="true"><span>N</span><b>✧</b></div>
-        <div class="map-zoom" role="group" aria-label="Zoom do mapa">
-            <button type="button" aria-label="Aproximar mapa" disabled="@(zoom >= 1.5)" @onclick="ZoomIn">+</button>
+        <div class="map-zoom" role="group" aria-label="Controles do mapa">
+            @if (IsBrazil)
+            {
+                <button type="button" class="city-toggle" aria-label="Mostrar cidades no mapa" aria-pressed="@showCities"
+                    @onclick="() => showCities = !showCities" title="Mostrar cidades no mapa">●</button>
+            }
+            <button type="button" aria-label="Aproximar mapa" disabled="@(zoom >= MaxZoom)" @onclick="ZoomIn">+</button>
             <button type="button" aria-label="Afastar mapa" disabled="@(zoom <= 1)" @onclick="ZoomOut">−</button>
             <button type="button" aria-label="Restaurar zoom do mapa" disabled="@(zoom <= 1)" @onclick="ResetZoom">⌾</button>
         </div>
     </div>
-    @if (showList)
+    @if (view == MapTab.States)
     {
         <div class="territory-list" aria-label="Lista de territórios">
             @foreach (var region in Game.Map.Regions)
@@ -72,7 +122,7 @@
                             style="--faction:@GamePalette.Color(territory.Owner)" aria-pressed="@(Selected == territory.Id)" @onclick="() => Select(territory.Id)">
                             <span class="territory-list-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span>
                             <span><strong>@definition.Name</strong><small>@Game.Seats[territory.Owner].Name</small></span>
-                            @if (definition.Depot) { <span class="depot-label" title="Depósito">◇</span> }
+                            @if (definition.Depot) { <span class="depot-label" title="Polo de abastecimento">◇</span> }
                             <span class="territory-list-troops">@territory.Troops <small>tropas</small></span>
                         </button>
                     }
@@ -80,9 +130,44 @@
             }
         </div>
     }
+    else if (view == MapTab.Cities)
+    {
+        <div class="city-directory">
+            <div class="city-directory-heading">
+                <h3>Municípios com mais de 500 mil habitantes</h3>
+                <p>@CityEntries.Count() no mapa · Estimativas do IBGE de @Game.Map.PopulationYear</p>
+            </div>
+            <div class="territory-list" aria-label="Lista de cidades">
+                @foreach (var region in Game.Map.Regions)
+                {
+                    <section>
+                        <h4>@region.Name</h4>
+                        @foreach (var (state, city) in CityEntries.Where(entry => entry.State.Region == region.Id).OrderByDescending(entry => entry.City.Population))
+                        {
+                            <button type="button" class="territory-list-item city-list-item @(Selected == state.Id ? "selected" : null)"
+                                @onclick="() => Select(state.Id)" title="@($"Selecionar {state.Name}")">
+                                <span class="city-list-pip @(city.LogisticsHub ? "city-list-hub" : null)" aria-hidden="true">@(city.LogisticsHub ? "◇" : "●")</span>
+                                <span><strong>@city.Name</strong><small>@state.Code@(city.LogisticsHub ? " · Polo logístico" : "")</small></span>
+                                <span class="city-population">@Population(city.Population)</span>
+                            </button>
+                        }
+                    </section>
+                }
+            </div>
+        </div>
+    }
     <footer class="map-footer">
-        <span><b aria-hidden="true">◇</b> Depósito</span><span><i class="route-key"></i> Travessia marítima</span>
-        <span class="map-scale"><i></i><span>ORLA</span></span>
+        @if (IsBrazil)
+        {
+            <span><b aria-hidden="true">◇</b> Polo logístico</span>
+            <span><i class="city-legend-key"></i> Cidade acima de 500 mil</span>
+            <span class="map-scale"><span>IBGE · @Game.Map.PopulationYear</span></span>
+        }
+        else
+        {
+            <span><b aria-hidden="true">◇</b> Depósito</span><span><i class="route-key"></i> Travessia marítima</span>
+            <span class="map-scale"><i></i><span>ORLA</span></span>
+        }
     </footer>
 </section>
 
@@ -96,7 +181,16 @@
     private ElementReference viewport;
     private bool recenter;
     private double zoom = 1;
-    private bool showList;
+    private enum MapTab { Map, States, Cities }
+    private MapTab view;
+    private bool showCities = true;
+    private bool IsBrazil => Game.Map.Scenario == GameScenario.Brazil;
+    private double MaxZoom => IsBrazil ? 2.5 : 1.5;
+
+    private IEnumerable<(TerritoryDefinition State, CityDefinition City)> CityEntries =>
+        from state in Game.Map.Territories
+        from city in state.Cities ?? []
+        select (state, city);
     private bool atlasReady;
     private bool disposed;
     private IJSObjectReference? module;
@@ -159,9 +253,7 @@
     });
 
     private Task Select(int id) => OnSelect.InvokeAsync(id);
-    private void ShowMap() => showList = false;
-    private void ShowList() => showList = true;
-    private void ZoomIn() => SetZoom(Math.Min(1.5, zoom + 0.25));
+    private void ZoomIn() => SetZoom(Math.Min(MaxZoom, zoom + 0.25));
     private void ZoomOut() => SetZoom(Math.Max(1, zoom - 0.25));
     private void ResetZoom() => SetZoom(1);
     private void SetZoom(double level)
@@ -173,11 +265,19 @@
     private string X(double x) => $"{Number(x / Game.Map.Width * 100)}%";
     private string Y(double y) => $"{Number(y / Game.Map.Height * 100)}%";
     private string Coordinates(MapPoint point) => $"--x:{X(point.X)};--y:{Y(point.Y)}";
-    private string PolygonStyle(TerritoryDefinition definition, int owner) =>
-        $"--faction:{GamePalette.Color(owner)};--polygon:polygon({string.Join(", ", definition.Outline.Select(point => $"{X(point.X)} {Y(point.Y)}"))})";
+    private static IEnumerable<MapPoint[]> Boundaries(TerritoryDefinition territory) =>
+        territory.Geometry is { Length: > 0 } shapes ? shapes.Select(shape => shape.Boundary) : [territory.Outline];
+
+    private string PolygonStyle(MapPoint[] boundary, int owner) =>
+        $"--faction:{GamePalette.Color(owner)};--polygon:polygon({string.Join(", ", boundary.Select(point => $"{X(point.X)} {Y(point.Y)}"))})";
+
+    private static readonly NumberFormatInfo PopulationFormat = new() { NumberGroupSeparator = "." };
+    private static string Population(int value) => value.ToString("N0", PopulationFormat);
+    private static string CityLabel(CityDefinition city, TerritoryDefinition state) =>
+        $"{city.Name} ({state.Code}), {Population(city.Population)} habitantes";
 
     private static string TerritoryLabel(TerritoryDefinition definition, TerritoryView territory, SeatView owner) =>
-        $"{definition.Name}, {owner.Name}, {territory.Troops} tropas{(definition.Depot ? ", depósito" : "")}";
+        $"{definition.Name}, {owner.Name}, {territory.Troops} tropas{(definition.Depot ? definition.Code is null ? ", depósito" : ", polo logístico" : "")}";
 
     private IEnumerable<(TerritoryDefinition, TerritoryDefinition)> Crossings() =>
         from definition in Game.Map.Territories
@@ -186,13 +286,13 @@
         where id > definition.Id && neighbor.Region != definition.Region
         select (definition, neighbor);
 
-    private string RouteStyle(TerritoryDefinition start, TerritoryDefinition end)
+    private string LineStyle(MapPoint start, MapPoint end, double inset = 0)
     {
-        var dx = end.Center.X - start.Center.X;
-        var dy = end.Center.Y - start.Center.Y;
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
         var angle = Number(Math.Atan2(dy, dx) * 180 / Math.PI);
-        var length = X(Math.Sqrt(dx * dx + dy * dy) * .45);
-        return $"--x:{X(start.Center.X + .275 * dx)};--y:{Y(start.Center.Y + .275 * dy)};--length:{length};--angle:{angle}deg";
+        var length = X(Math.Sqrt(dx * dx + dy * dy) * (1 - 2 * inset));
+        return $"--x:{X(start.X + inset * dx)};--y:{Y(start.Y + inset * dy)};--length:{length};--angle:{angle}deg";
     }
 
     public async ValueTask DisposeAsync()

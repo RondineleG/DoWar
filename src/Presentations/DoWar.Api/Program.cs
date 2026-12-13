@@ -35,8 +35,11 @@ rooms.MapPost("/{code}/join", async (string code, JoinRoomRequest request, RoomS
     return ToResponse(result);
 }).RequireRateLimiting("lobby-entry");
 
-rooms.MapGet("/{code}", (string code, HttpContext context, RoomStore store) =>
-    ToResponse(store.Get(code, GetToken(context))));
+rooms.MapGet("/{code}", (string code, long? revision, HttpContext context, RoomStore store) =>
+{
+    var result = store.Get(code, GetToken(context));
+    return revision.HasValue && result.Reply.Room?.Version == revision ? Results.NoContent() : ToResponse(result);
+});
 rooms.MapPost("/{code}/start", async (string code, HttpContext context, RoomStore store, IHubContext<RoomHub> hub) =>
 {
     var result = store.Start(code, GetToken(context));

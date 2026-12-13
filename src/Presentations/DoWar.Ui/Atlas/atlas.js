@@ -1,6 +1,6 @@
 import {
-    CanvasTexture, Color, LineBasicMaterial, LineLoop, Mesh,
-    MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Shape,
+    CanvasTexture, Color, LineBasicMaterial, LineSegments, Mesh,
+    MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Shape, Path,
     ShapeGeometry, Vector2, Vector3, BufferGeometry, WebGLRenderer
 } from 'three';
 
@@ -52,8 +52,21 @@ function makeRelief(width, height) {
 }
 
 function territoryMesh(territory, map, relief) {
-    const points = territory.outline.map(p => new Vector2(p.x, -p.y));
-    const geometry = new ShapeGeometry(new Shape(points));
+    const geographic = territory.geometry ?? [{ boundary: territory.outline }];
+    const toPoints = ring => ring.map(point => new Vector2(point.x, -point.y));
+    const outlines = [];
+    const shapes = geographic.map(polygon => {
+        const boundary = toPoints(polygon.boundary);
+        const shape = new Shape(boundary);
+        outlines.push(boundary);
+        shape.holes = (polygon.holes ?? []).map(ring => {
+            const hole = toPoints(ring);
+            outlines.push(hole);
+            return new Path(hole);
+        });
+        return shape;
+    });
+    const geometry = new ShapeGeometry(shapes);
     const vertices = geometry.getAttribute('position');
     const uv = geometry.getAttribute('uv');
     for (let i = 0; i < vertices.count; i++) {
@@ -62,8 +75,12 @@ function territoryMesh(territory, map, relief) {
     const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: '#6f7770', map: relief }));
     mesh.userData.id = territory.id;
 
-    const line = new LineLoop(
-        new BufferGeometry().setFromPoints(points.map(p => new Vector3(p.x, p.y, 2))),
+    const outlineSegments = outlines.flatMap(ring => ring.flatMap((point, index) => {
+        const next = ring[(index + 1) % ring.length];
+        return [new Vector3(point.x, point.y, 2), new Vector3(next.x, next.y, 2)];
+    }));
+    const line = new LineSegments(
+        new BufferGeometry().setFromPoints(outlineSegments),
         new LineBasicMaterial({ color: '#202823', transparent: true, opacity: .95 })
     );
     return { mesh, line };

@@ -10,7 +10,8 @@ namespace DoWar.Api;
 public sealed class RoomStore
 {
     private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private const int RuleVersion = 1;
+    private const int PreviousRuleVersion = 1;
+    private const int RuleVersion = 2;
     private static readonly TimeSpan TurnDuration = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(22);
     private static readonly TimeSpan Reservation = TimeSpan.FromMinutes(2);
@@ -28,7 +29,7 @@ public sealed class RoomStore
             try
             {
                 var record = JsonSerializer.Deserialize<StoredRoom>(File.ReadAllText(file), JsonOptions);
-                if (record is null || record.RuleVersion != RuleVersion) continue;
+                if (record is null || record.RuleVersion is not (PreviousRuleVersion or RuleVersion)) continue;
                 var runtime = new RoomRuntime(record, Replay(record));
                 rooms[record.Code] = runtime;
             }
@@ -220,7 +221,9 @@ public sealed class RoomStore
     private static GameEngine? Replay(StoredRoom room)
     {
         if (room.Seed is not int seed) return null;
-        var engine = new GameEngine(new(room.Members.Select(member => new SeatOptions(member.Name, member.TokenHash is null)).ToArray(), seed));
+        var seats = room.Members.Select(member => new SeatOptions(member.Name, member.TokenHash is null)).ToArray();
+        var scenario = room.RuleVersion == PreviousRuleVersion ? GameScenario.Orla : GameScenario.Brazil;
+        var engine = new GameEngine(new(seats, seed, scenario));
         foreach (var command in room.Commands)
             if (!engine.Apply(command.Seat, command.Command).Accepted)
                 throw new InvalidOperationException("A sequência gravada contém uma jogada inválida.");

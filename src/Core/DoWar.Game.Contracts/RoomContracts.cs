@@ -3,7 +3,7 @@ namespace DoWar.Game.Contracts;
 public record RoomMember(int Id, string Name, bool IsBot);
 public record RoomSnapshot(string Code, int Capacity, int ViewerSeat, bool IsHost, long Version,
     IReadOnlyList<RoomMember> Members, GameSnapshot? Game, DateTimeOffset? Deadline, bool ViewerReplaced);
-public record RoomReply(RoomSnapshot? Room, string? Error = null, string? Token = null);
+public record RoomReply(RoomSnapshot? Room, string? Error = null, string? Token = null, bool Unchanged = false);
 public record CreateRoomRequest(string Name, int Capacity);
 public record JoinRoomRequest(string Name);
 public record RoomCommand(Guid Id, long ExpectedVersion, GameCommand Command);

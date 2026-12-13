@@ -11,22 +11,43 @@ Console.WriteLine($"Mapa, privacidade, validação, sorteio e empate verificados
 
 static void VerifyMap()
 {
-    var map = OrlaMap.Definition;
-    Check(map.Territories.Length == 24 && map.Regions.Length == 4, "tamanho do mapa");
-    Check(map.Territories.Select(territory => territory.Id).SequenceEqual(Enumerable.Range(0, 24)), "IDs");
+    var orla = GameMaps.Get(GameScenario.Orla);
+    Check(orla.Territories.Length == 24 && orla.Regions.Length == 4, "mapa de replays antigos");
+    VerifyRoutes(orla);
+    var map = GameMaps.Get(GameScenario.Brazil);
+    Check(map.Territories.Length == 27 && map.Regions.Length == 5, "26 estados e DF em cinco regiões");
+    Check(map.Territories.Select(territory => territory.Code).ToHashSet().SetEquals(
+        "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".Split(' ')),
+        "siglas das unidades federativas");
+    Check(map.Territories.All(territory => territory.Geometry is { Length: > 0 }
+        && territory.Geometry.All(polygon => polygon.Boundary.Length >= 3)), "geometrias dos estados");
+    Check(map.Regions.Select(region => map.Territories.Count(territory => territory.Region == region.Id))
+        .SequenceEqual(new[] { 7, 9, 4, 3, 4 }), "composição das regiões oficiais");
+    var df = map.Territories.Single(territory => territory.Code == "DF");
+    Check(df.Neighbors.Select(id => map.Territories[id].Code).ToHashSet().SetEquals(new[] { "GO", "MG" }),
+        "fronteiras oficiais do DF");
+    var cities = map.Territories.SelectMany(territory => territory.Cities ?? []).ToArray();
+    Check(map.PopulationYear == 2026 && cities.Length == 49 && cities.All(city => city.Population > 500_000),
+        "corte das estimativas populacionais do IBGE");
+    Check(df.Cities is [{ Name: "Brasília", Population: 3_009_996, LogisticsHub: true }], "cidade e polo do DF");
+    Check(cities.Any(city => city.Name == "Boa Vista" && city.Population == 500_965), "cidade perto do corte populacional");
+    VerifyRoutes(map);
+}
+
+static void VerifyRoutes(MapDefinition map)
+{
+    Check(map.Territories.Select(territory => territory.Id).SequenceEqual(Enumerable.Range(0, map.Territories.Length)), "IDs");
     foreach (var territory in map.Territories)
-    {
-        Check(territory.Outline.Length >= 3, "polígono do território");
         foreach (var neighbor in territory.Neighbors)
             Check(map.Territories[neighbor].Neighbors.Contains(territory.Id), "rota bidirecional");
-    }
 
-    Check(Reach(map, 0, _ => true).Count == 24, "conectividade do mapa");
+    Check(Reach(map, 0, _ => true).Count == map.Territories.Length, "conectividade do mapa");
     foreach (var region in map.Regions)
     {
         var land = map.Territories.Where(territory => territory.Region == region.Id).ToArray();
-        Check(land.Length == 6 && land.Count(territory => territory.Depot) == 2, "composição da região");
-        Check(Reach(map, land[0].Id, id => map.Territories[id].Region == region.Id).Count == 6, "conectividade regional");
+        Check(land.Count(territory => territory.Depot) == 2, "dois polos logísticos por região");
+        // O DF faz parte do Centro-Oeste e também faz fronteira com Minas Gerais.
+        Check(Reach(map, land[0].Id, id => map.Territories[id].Region == region.Id).Count == land.Length, "conectividade regional");
     }
 }
 
@@ -39,10 +60,11 @@ static void VerifyValidationAndSeed()
         var duplicate = Create(size, 33).View(engine.ActiveSeat);
         Check(initial.Territories.SequenceEqual(duplicate.Territories) && initial.Objective == duplicate.Objective
             && initial.ActiveSeat == duplicate.ActiveSeat, "sorteio repetível");
-        Check(initial.Seats.All(seat => seat.Territories == 24 / size), "lotes iniciais");
+        var statesPerSeat = initial.Seats.Select(seat => seat.Territories).Order().ToArray();
+        Check(statesPerSeat.SequenceEqual(size == 3 ? new[] { 9, 9, 9 } : new[] { 6, 7, 7, 7 }), "lotes iniciais equilibrados");
         var depotsPerSeat = initial.Territories.Where(territory => initial.Map.Territories[territory.Id].Depot)
             .GroupBy(territory => territory.Owner).Select(group => group.Count()).Order().ToArray();
-        Check(depotsPerSeat.SequenceEqual(size == 3 ? new[] { 2, 3, 3 } : new[] { 2, 2, 2, 2 }), "depósitos iniciais");
+        Check(depotsPerSeat.SequenceEqual(size == 3 ? new[] { 3, 3, 4 } : new[] { 2, 2, 3, 3 }), "depósitos iniciais");
 
         var home = initial.Territories.First(territory => territory.Owner == initial.ActiveSeat).Id;
         var enemy = initial.Territories.First(territory => territory.Owner != initial.ActiveSeat).Id;

@@ -6,7 +6,7 @@ public sealed class GameEngine
 {
     public const int MaxRounds = 12;
     private const int ActionsPerTurn = 3;
-    private readonly MapDefinition map = OrlaMap.Definition;
+    private readonly MapDefinition map;
     private readonly SeatOptions[] seats;
     private readonly ObjectiveView[] objectives;
     private readonly int[] order;
@@ -33,12 +33,13 @@ public sealed class GameEngine
             string.IsNullOrWhiteSpace(seat.Name) || seat.Name.Trim().Length > 20))
             throw new ArgumentException("Escolha três ou quatro participantes com nomes de até 20 caracteres.");
 
+        map = GameMaps.Get(options.Scenario);
         seats = options.Seats.Select(seat => seat with { Name = seat.Name.Trim() }).ToArray();
         random = new Random(options.Seed);
         order = Enumerable.Range(0, seats.Length).ToArray();
         random.Shuffle(order);
         remainingInRound = [.. order];
-        objectives = Objectives.Catalog.ToArray();
+        objectives = Objectives.CatalogFor(map.Scenario).ToArray();
         random.Shuffle(objectives);
         positions = new Position[map.Territories.Length];
         supplied = new bool[positions.Length];
@@ -227,9 +228,14 @@ public sealed class GameEngine
 
         var nextLand = 0;
         var quota = positions.Length / seats.Length;
-        foreach (var owner in dealOrder)
-            for (var i = dealt[owner]; i < quota; i++)
+        var extraSeats = positions.Length % seats.Length;
+        for (var index = 0; index < dealOrder.Length; index++)
+        {
+            var owner = dealOrder[index];
+            var territoryCount = quota + (index < extraSeats ? 1 : 0);
+            for (var i = dealt[owner]; i < territoryCount; i++)
                 positions[land[nextLand++]] = new(owner, 2);
+        }
     }
 
     private void RefreshSupply()

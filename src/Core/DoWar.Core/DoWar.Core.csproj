@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../DoWar.Game.Contracts/DoWar.Game.Contracts.csproj" />
-    <EmbeddedResource Include="Maps/Orla.json" />
+    <EmbeddedResource Include="Maps/*.json" />
   </ItemGroup>
 </Project>

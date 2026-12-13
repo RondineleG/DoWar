@@ -2,6 +2,8 @@
 
 Jogo de estratégia territorial por turnos com objetivos secretos. No cenário **Brasil**, cada estado e o Distrito Federal são territórios disputados. Os jogadores posicionam reforços, controlam polos logísticos e cumprem missões. A versão web roda em computador e celular.
 
+[Guia ilustrado de uso, testes e publicação](docs/guia-de-uso.md)
+
 ## Rodar o jogo
 
 Requer o SDK .NET 10 e Node.js com npm. A partir da raiz do repositório:

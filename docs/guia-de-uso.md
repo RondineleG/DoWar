@@ -78,7 +78,7 @@ O movimento consome uma das três operações disponíveis no turno. O registro 
 
 1. Selecione uma UF própria com tropas disponíveis e uma UF vizinha de outra facção.
 2. Escolha de uma a três tropas para atacar e preserve pelo menos uma na origem.
-3. Clique em **Atacar** e consulte os totais no registro. Cada lado rola um dado e soma seu bônus. A defesa vence o empate.
+3. Clique em **Atacar** e consulte os totais no registro. Cada lado rola um dado. O ataque soma as tropas comprometidas e a defesa soma até três tropas da guarnição. A defesa vence o empate.
 
 A facção que perde a rolagem perde uma tropa. Ao remover a última tropa da defesa, as tropas comprometidas ocupam a UF e a posse muda no mapa. Cada ataque consome uma operação.
 
@@ -105,7 +105,7 @@ Use **Encerrar turno** quando terminar suas operações. Você pode encerrar ant
 
 ## Acompanhar o resultado
 
-A missão secreta é avaliada no fim do seu turno. O jogo revela a missão se você vencer por cumpri-la. A partida também termina quando sobra uma única facção ou quando a 12ª rodada acaba sem vencedor. Use **Ver tabuleiro** para consultar o mapa final ou **Jogar novamente** para abrir a configuração de outra partida.
+A missão secreta é avaliada no fim do seu turno. O jogo revela a missão se você vencer por cumpri-la. A partida também termina quando sobra uma única facção ou quando a 12ª rodada acaba sem vencedor. Use **Ver tabuleiro** para consultar o mapa final ou **Jogar novamente** para abrir a configuração de outra partida. [Condições das quatro missões](../README.md#cenário-brasil)
 
 ![Resultado de vitória por missão na quinta rodada](imagens/guia/14-resultado.png)
 

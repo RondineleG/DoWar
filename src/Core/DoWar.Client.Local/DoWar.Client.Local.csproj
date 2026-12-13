@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DoWar.Core/DoWar.Core.csproj" />
+  </ItemGroup>
+</Project>

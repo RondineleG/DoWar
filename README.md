@@ -2,6 +2,33 @@
 
 Jogo de estratégia territorial por turnos com objetivos secretos. Os jogadores disputam rotas e depósitos para abastecer seus territórios, posicionar reforços e cumprir uma missão. A primeira versão será jogável no navegador, em computador e celular.
 
+## Rodar o jogo
+
+Requer o SDK .NET 10 e Node.js com npm. A partir da raiz do repositório:
+
+```sh
+npm --prefix src/Presentations/DoWar.Ui/Atlas ci
+npm --prefix src/Presentations/DoWar.Ui/Atlas run build
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Presentations/DoWar.Api --urls http://localhost:3000
+```
+
+Abra `http://localhost:3000`. O tabuleiro abre em uma partida local contra bots. Use **Nova partida** para configurar bots ou hot-seat. Em **Online**, o anfitrião cria uma sala, compartilha o código e inicia quando pelo menos mais uma pessoa entrar. Vagas livres passam para bots. A sessão da aba é recuperada ao recarregar a página.
+
+O servidor guarda cada sala em `App_Data/rooms` por padrão. Defina `DoWar__RoomPath` para usar um diretório persistente. O armazenamento da beta requer uma única instância ASP.NET Core por diretório. Para servir apenas partidas locais, também é possível executar ou publicar `DoWar.Web` separadamente.
+
+### Verificar
+
+```sh
+dotnet build
+dotnet run --project test/DoWar.Core.Tests
+npm --prefix test/DoWar.Browser.Tests ci
+npm --prefix test/DoWar.Browser.Tests exec -- playwright install chromium
+npm --prefix test/DoWar.Browser.Tests test
+npm --prefix test/DoWar.Browser.Tests run test:api
+```
+
+O teste do navegador usa o servidor local na porta 3000. Use `DOWAR_URL` para outra URL de teste e `DOWAR_CHROMIUM` para um Chromium já instalado. O plano de MAUI permanece descrito abaixo para a etapa do app.
+
 ## Entregas
 
 | Etapa | Entrega |
@@ -24,10 +51,10 @@ O DoWar segue a organização do Gambs.Template em .NET 10, com contratos separa
 | `DoWar.Client.Local` | Executa o Core localmente, converte o estado para a visão do jogador e coordena as ações de bots. Pode ser usado pela web e pelo app. |
 | `DoWar.Ui` | Razor Class Library com páginas, componentes, tema, arquivos do mapa, renderização e interop JavaScript. Consome o contrato de sessão. |
 | `DoWar.Web` | Host Blazor WebAssembly, composição de serviços e configuração de hospedagem. Publicação estática na fase local, sem API ou banco para iniciar a partida. |
-| `DoWar.Api` | Futuro host ASP.NET Core com Minimal APIs para salas, SignalR para eventos de partida e persistência das partidas online. |
+| `DoWar.Api` | Host ASP.NET Core com Minimal APIs para salas, SignalR para avisos de revisão e persistência das partidas online. |
 | `DoWar.Mobile` | Futuro host MAUI Blazor Hybrid com `BlazorWebView`, serviços da plataforma, configuração e ciclo de vida do app. |
 
-A primeira solução inclui os cinco projetos locais e testes do Core. O host escolhe a implementação de `IGameSession`: a sessão local executa uma jogada no Core e a sessão remota envia o mesmo comando para o servidor e recebe a visão autorizada. A interface envia ações como `PlaceReinforcements`, `Attack`, `Move` e `EndTurn`. O Core valida cada ação e cada fase. Animações representam o resultado da jogada que o motor já resolveu.
+A solução inclui os cinco projetos locais, o servidor online e testes do Core. O host escolhe a implementação de `IGameSession`: a sessão local executa uma jogada no Core e a sessão remota envia o mesmo comando para o servidor e recebe a visão autorizada. O cliente sincroniza a sala ao receber um aviso do SignalR e verifica o estado periodicamente para tolerar quedas da conexão em tempo real. A interface envia ações como `PlaceReinforcements`, `Attack`, `Move` e `EndTurn`. O Core valida cada ação e cada fase. Animações representam o resultado da jogada que o motor já resolveu.
 
 A versão web local pode ser publicada como arquivos estáticos. Se houver rotas navegáveis, o host deve servir a entrada do Blazor ao abrir ou recarregar um endereço interno. O protótipo mantém a partida na aba. Salvamento, retomada após recarregar e instalação como PWA são decisões posteriores.
 
@@ -47,7 +74,7 @@ Na partida, o mapa é a área principal. No desktop, os detalhes ficam ao lado. 
 
 ## Mapa e WebGL
 
-**Three.js é o candidato para o renderizador WebGL.** O primeiro teste cobre um mapa plano de 24 territórios com câmera ortográfica, seleção por toque ou mouse, zoom e deslocamento de câmera. O `WebGLRenderer` atual do Three.js requer WebGL 2. [Implementação de referência do Three.js][three]
+**O mapa usa Three.js com WebGL 2** quando o navegador oferece aceleração gráfica. A versão web inclui um mapa plano de 24 territórios com câmera ortográfica, seleção por toque ou mouse, zoom e deslocamento de câmera. O `WebGLRenderer` atual do Three.js requer WebGL 2. [Implementação de referência do Three.js][three]
 
 - O Core guarda o grafo de regiões e rotas, incluindo vizinhanças, posse e tropas. Um arquivo visual usa os mesmos IDs para descrever geometrias, rótulos e posições. Tanto o mapa WebGL quanto a alternativa HTML/2D usam a mesma seleção e as mesmas ações da interface.
 - A Razor Class Library distribui o módulo JS e os assets junto da aplicação. O interop cria e encerra a cena, envia atualizações de estado visual e devolve o ID selecionado. Câmera, animações e detecção de clique ficam no JS, que libera o canvas e os recursos gráficos ao sair da tela.
@@ -76,8 +103,8 @@ Os bots escolhem ações legais a partir da visão da própria vaga, com acesso 
 ## Multiplayer e MAUI
 
 - A API cria a sala e vincula a sessão a uma vaga autorizada. O servidor serializa os comandos de cada partida, valida a versão esperada do estado e aplica cada ID de comando uma vez. O Core resolve as rolagens no servidor. A versão do estado, o resultado e o ID do comando são persistidos juntos antes da confirmação.
-- Cada vaga recebe apenas sua visão da partida. O servidor envia um snapshot filtrado ao entrar ou reconectar e usa versões consecutivas nas atualizações. Testar comando repetido, atualização perdida, reinício do servidor e tentativa de leitura de missão de outra vaga.
-- A primeira configuração online candidata reserva a vaga por dois minutos após uma queda e usa 90 segundos por turno. Ao expirar o turno durante a ausência, um bot conclui aquele turno. Dentro da reserva, o jogador volta imediatamente se o bot ainda não assumiu o turno, ou no turno próprio seguinte. Após a reserva, o bot mantém a vaga. Se o turno expirar com o jogador presente, o servidor aloca reforços pendentes em ordem fixa e encerra o turno.
+- Cada vaga recebe apenas sua visão da partida. O servidor fornece snapshots filtrados e numerados. Os avisos de mudança do SignalR levam o cliente a consultar o snapshot mais recente. Testar comando repetido, atualização perdida, reinício do servidor e tentativa de leitura de missão de outra vaga.
+- A beta online reserva a vaga por dois minutos após uma queda e usa 90 segundos por turno. Ao expirar o turno durante a ausência, um bot conclui aquele turno. Dentro da reserva, o jogador volta imediatamente se o bot ainda não assumiu o turno, ou no turno próprio seguinte. Após a reserva, o bot mantém a vaga. Se o turno expirar com o jogador presente, o servidor aloca reforços pendentes em ordem fixa e encerra o turno.
 - O app MAUI usa a mesma RCL, os mesmos arquivos do mapa e o mesmo contrato de sessão. A execução de C# é feita pelo próprio host MAUI, e os componentes HTML e o mapa são renderizados dentro do WebView. O host lida com voltar, pausa e retomada, áreas seguras e armazenamento protegido. Quando contas forem introduzidas, o Gambs.Template oferece como referência cookie `HttpOnly` na web e token bearer com renovação no `SecureStorage` no app. [Hosts de referência][gambs]
 
 ## Marcos de implementação

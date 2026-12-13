@@ -1,0 +1,71 @@
+<ModalFrame Heading="Jogar online" OnClose="OnClose">
+    <form class="setup-form" @onsubmit="Submit" @onsubmit:preventDefault>
+        <fieldset>
+            <legend>Sala privada</legend>
+            <div class="mode-options room-options">
+                <label class="mode-option">
+                    <input type="radio" name="room-mode" checked="@(!joining)" @onchange="() => IsJoining(false)" />
+                    <strong>Criar sala</strong><small>Convide usando um código</small>
+                </label>
+                <label class="mode-option">
+                    <input type="radio" name="room-mode" checked="@joining" @onchange="() => IsJoining(true)" />
+                    <strong>Entrar na sala</strong><small>Use o código do anfitrião</small>
+                </label>
+            </div>
+        </fieldset>
+        <div class="setup-fields">
+            <label>Seu nome
+                <input type="text" maxlength="20" required @bind="name" autocomplete="nickname" />
+            </label>
+            @if (joining)
+            {
+                <label>Código da sala
+                    <input class="room-code-input" type="text" minlength="6" maxlength="6" required @bind="code" autocomplete="off" spellcheck="false" />
+                </label>
+            }
+            else
+            {
+                <label>Vagas
+                    <select @bind="capacity"><option value="3">3 participantes</option><option value="4">4 participantes</option></select>
+                </label>
+            }
+        </div>
+        @if (error is not null) { <p class="error-message" role="alert">@error</p> }
+        <div class="dialog-actions">
+            <button type="button" class="control outline" disabled="@busy" @onclick="OnClose">Cancelar</button>
+            <button type="submit" class="control accent" disabled="@busy">@(busy ? "Conectando…" : joining ? "Entrar" : "Criar sala") <span aria-hidden="true">→</span></button>
+        </div>
+    </form>
+</ModalFrame>
+
+@code {
+    [Parameter, EditorRequired] public IRoomSession Room { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnEnter { get; set; }
+    private string name = "";
+    private string code = "";
+    private string? error;
+    private int capacity = 4;
+    private bool joining;
+    private bool busy;
+
+    private void IsJoining(bool value)
+    {
+        joining = value;
+        error = null;
+    }
+
+    private async Task Submit()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var success = joining ? await Room.JoinAsync(name, code) : await Room.CreateAsync(name, capacity);
+            if (success) await OnEnter.InvokeAsync();
+            else error = Room.Error;
+        }
+        finally { busy = false; }
+    }
+}

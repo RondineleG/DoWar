@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/DoWar.Client.Local/DoWar.Client.Local.csproj" />
+    <Project Path="src/Core/DoWar.Core/DoWar.Core.csproj" />
+    <Project Path="src/Core/DoWar.Game.Contracts/DoWar.Game.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentations/">
+    <Project Path="src/Presentations/DoWar.Api/DoWar.Api.csproj" />
+    <Project Path="src/Presentations/DoWar.Ui/DoWar.Ui.csproj" />
+    <Project Path="src/Presentations/DoWar.Web/DoWar.Web.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/DoWar.Core.Tests/DoWar.Core.Tests.csproj" />
+  </Folder>
+</Solution>

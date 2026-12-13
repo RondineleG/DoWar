@@ -1,0 +1,213 @@
+@using System.Globalization
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="panel map-panel" aria-labelledby="map-heading">
+    <div class="panel-heading map-heading">
+        <h2 id="map-heading"><span class="section-icon" aria-hidden="true">◈</span> Mapa tático</h2>
+        <div class="map-tabs" role="group" aria-label="Visualização do mapa">
+            <button type="button" class="@(!showList ? "chosen" : null)" aria-pressed="@(!showList)" @onclick="ShowMap">Mapa</button>
+            <button type="button" class="@(showList ? "chosen" : null)" aria-pressed="@showList" @onclick="ShowList">Territórios</button>
+        </div>
+    </div>
+    <div class="map-stage" hidden="@showList">
+        <div class="map-clip @(zoom > 1 ? "pannable" : null)" @ref="viewport" tabindex="@(zoom > 1 ? "0" : null)" aria-label="Área do mapa">
+            <div class="map-world" style="--zoom:@Number(zoom)">
+                <div class="map-bounds" aria-hidden="true"></div>
+                <div class="map-banks" aria-hidden="true"></div>
+                <div class="map-land" aria-hidden="true">
+                    @foreach (var definition in Game.Map.Territories)
+                    {
+                        var territory = Game.Territories[definition.Id];
+                        <button type="button" tabindex="-1" class="land-cell @(Selected == definition.Id ? "current-land" : null)"
+                            style="@PolygonStyle(definition, territory.Owner)" @onclick="() => Select(definition.Id)"></button>
+                    }
+                </div>
+                <canvas @ref="canvas" class="atlas-canvas" hidden="@(!atlasReady)" aria-hidden="true"></canvas>
+                <div class="map-routes" aria-hidden="true">
+                    @foreach (var route in Crossings())
+                    {
+                        <span class="map-route" style="@RouteStyle(route.Item1, route.Item2)"></span>
+                    }
+                </div>
+                @foreach (var region in Game.Map.Regions)
+                {
+                    <span class="region-name" style="@Coordinates(region.Label)" aria-hidden="true">@region.Name</span>
+                }
+                <div class="map-markers">
+                    @foreach (var definition in Game.Map.Territories)
+                    {
+                        var territory = Game.Territories[definition.Id];
+                        var owner = Game.Seats[territory.Owner];
+                        <button type="button" class="map-marker @(Selected == definition.Id ? "selected-marker" : null) @(Origin == definition.Id ? "origin-marker" : null)"
+                            style="@Coordinates(definition.Center);--faction:@GamePalette.Color(territory.Owner)"
+                            aria-label="@TerritoryLabel(definition, territory, owner)" aria-pressed="@(Selected == definition.Id)"
+                            @onclick="() => Select(definition.Id)" @key="definition.Id">
+                            <span class="troop-pin"><span class="faction-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span><strong>@territory.Troops</strong></span>
+                            <span class="map-territory-name" aria-hidden="true">@definition.Name</span>
+                            @if (definition.Depot) { <span class="marker-depot" aria-hidden="true">◇</span> }
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="map-compass" title="Norte" aria-hidden="true"><span>N</span><b>✧</b></div>
+        <div class="map-zoom" role="group" aria-label="Zoom do mapa">
+            <button type="button" aria-label="Aproximar mapa" disabled="@(zoom >= 1.5)" @onclick="ZoomIn">+</button>
+            <button type="button" aria-label="Afastar mapa" disabled="@(zoom <= 1)" @onclick="ZoomOut">−</button>
+            <button type="button" aria-label="Restaurar zoom do mapa" disabled="@(zoom <= 1)" @onclick="ResetZoom">⌾</button>
+        </div>
+    </div>
+    @if (showList)
+    {
+        <div class="territory-list" aria-label="Lista de territórios">
+            @foreach (var region in Game.Map.Regions)
+            {
+                <div>
+                    <h3>@region.Name</h3>
+                    @foreach (var definition in Game.Map.Territories.Where(item => item.Region == region.Id))
+                    {
+                        var territory = Game.Territories[definition.Id];
+                        <button type="button" class="territory-list-item @(Selected == territory.Id ? "selected" : null)"
+                            style="--faction:@GamePalette.Color(territory.Owner)" aria-pressed="@(Selected == territory.Id)" @onclick="() => Select(territory.Id)">
+                            <span class="territory-list-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span>
+                            <span><strong>@definition.Name</strong><small>@Game.Seats[territory.Owner].Name</small></span>
+                            @if (definition.Depot) { <span class="depot-label" title="Depósito">◇</span> }
+                            <span class="territory-list-troops">@territory.Troops <small>tropas</small></span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
+    <footer class="map-footer">
+        <span><b aria-hidden="true">◇</b> Depósito</span><span><i class="route-key"></i> Travessia marítima</span>
+        <span class="map-scale"><i></i><span>ORLA</span></span>
+    </footer>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameSnapshot Game { get; set; } = default!;
+    [Parameter] public int? Selected { get; set; }
+    [Parameter] public int? Origin { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+
+    private ElementReference canvas;
+    private ElementReference viewport;
+    private bool recenter;
+    private double zoom = 1;
+    private bool showList;
+    private bool atlasReady;
+    private bool disposed;
+    private IJSObjectReference? module;
+    private IJSObjectReference? atlas;
+    private DotNetObjectReference<MapView>? callbacks;
+    private int? previousSelection;
+    private int? previousOrigin;
+    private readonly int[] previousOwners = Enumerable.Repeat(-1, 24).ToArray();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed) return;
+        if (recenter)
+        {
+            recenter = false;
+            await JS.InvokeVoidAsync("doWar.centerMap", viewport);
+        }
+        if (firstRender)
+        {
+            try
+            {
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/DoWar.Ui/map/atlas.bundle.js");
+                callbacks = DotNetObjectReference.Create(this);
+                atlas = await module.InvokeAsync<IJSObjectReference?>("createAtlas", canvas, Game.Map, callbacks);
+                if (atlas is not null && !disposed)
+                {
+                    atlasReady = true;
+                    StateHasChanged();
+                }
+            }
+            catch (JSException)
+            {
+                // The HTML map is kept mounted for browsers without WebGL or the optional bundle.
+            }
+        }
+
+        if (atlas is null || !atlasReady || disposed) return;
+        var owners = Game.Territories.Select(territory => territory.Owner).ToArray();
+        if (Selected == previousSelection && Origin == previousOrigin && owners.SequenceEqual(previousOwners)) return;
+        previousSelection = Selected;
+        previousOrigin = Origin;
+        owners.CopyTo(previousOwners, 0);
+        try
+        {
+            await atlas.InvokeVoidAsync("update", owners.Select(GamePalette.Color).ToArray(), Selected, Origin);
+        }
+        catch (JSException)
+        {
+            await LoseAtlas();
+        }
+    }
+
+    [JSInvokable] public Task SelectFromCanvas(int id) => InvokeAsync(() => Select(id));
+
+    [JSInvokable]
+    public Task LoseAtlas() => InvokeAsync(() =>
+    {
+        atlasReady = false;
+        StateHasChanged();
+    });
+
+    private Task Select(int id) => OnSelect.InvokeAsync(id);
+    private void ShowMap() => showList = false;
+    private void ShowList() => showList = true;
+    private void ZoomIn() => SetZoom(Math.Min(1.5, zoom + 0.25));
+    private void ZoomOut() => SetZoom(Math.Max(1, zoom - 0.25));
+    private void ResetZoom() => SetZoom(1);
+    private void SetZoom(double level)
+    {
+        zoom = level;
+        recenter = true;
+    }
+    private static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private string X(double x) => $"{Number(x / Game.Map.Width * 100)}%";
+    private string Y(double y) => $"{Number(y / Game.Map.Height * 100)}%";
+    private string Coordinates(MapPoint point) => $"--x:{X(point.X)};--y:{Y(point.Y)}";
+    private string PolygonStyle(TerritoryDefinition definition, int owner) =>
+        $"--faction:{GamePalette.Color(owner)};--polygon:polygon({string.Join(", ", definition.Outline.Select(point => $"{X(point.X)} {Y(point.Y)}"))})";
+
+    private static string TerritoryLabel(TerritoryDefinition definition, TerritoryView territory, SeatView owner) =>
+        $"{definition.Name}, {owner.Name}, {territory.Troops} tropas{(definition.Depot ? ", depósito" : "")}";
+
+    private IEnumerable<(TerritoryDefinition, TerritoryDefinition)> Crossings() =>
+        from definition in Game.Map.Territories
+        from id in definition.Neighbors
+        let neighbor = Game.Map.Territories[id]
+        where id > definition.Id && neighbor.Region != definition.Region
+        select (definition, neighbor);
+
+    private string RouteStyle(TerritoryDefinition start, TerritoryDefinition end)
+    {
+        var dx = end.Center.X - start.Center.X;
+        var dy = end.Center.Y - start.Center.Y;
+        var angle = Number(Math.Atan2(dy, dx) * 180 / Math.PI);
+        var length = X(Math.Sqrt(dx * dx + dy * dy) * .45);
+        return $"--x:{X(start.Center.X + .275 * dx)};--y:{Y(start.Center.Y + .275 * dy)};--length:{length};--angle:{angle}deg";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (atlas is not null)
+            {
+                await atlas.InvokeVoidAsync("dispose");
+                await atlas.DisposeAsync();
+            }
+            if (module is not null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        finally { callbacks?.Dispose(); }
+    }
+}

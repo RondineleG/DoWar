@@ -1,0 +1,25 @@
+@inject IJSRuntime JS
+
+<dialog @ref="element" class="dialog @ClassName" aria-label="@Heading" @oncancel="OnClose" @oncancel:preventDefault="true">
+    <div class="dialog-heading">
+        <h2>@Heading</h2>
+        @if (OnClose.HasDelegate)
+        {
+            <button type="button" class="control icon-button" aria-label="Fechar" @onclick="OnClose">×</button>
+        }
+    </div>
+    @ChildContent
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    [Parameter] public string? ClassName { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+    private ElementReference element;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("doWar.openDialog", element);
+    }
+}

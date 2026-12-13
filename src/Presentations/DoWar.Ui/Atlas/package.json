@@ -1,0 +1,13 @@
+{
+  "name": "dowar-atlas",
+  "private": true,
+  "scripts": {
+    "build": "esbuild atlas.js --bundle --minify --legal-comments=inline --format=esm --outfile=../wwwroot/map/atlas.bundle.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

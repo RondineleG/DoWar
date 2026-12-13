@@ -1,0 +1,15 @@
+<details class="panel objective">
+    <summary>
+        <span class="objective-emblem" aria-hidden="true">✧</span>
+        <span><strong>Missão secreta</strong><small>Visível apenas neste turno</small></span>
+        <span class="objective-toggle" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="objective-content">
+        <h3>@Objective.Name</h3>
+        <p>@Objective.Description</p>
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public ObjectiveView Objective { get; set; } = default!;
+}

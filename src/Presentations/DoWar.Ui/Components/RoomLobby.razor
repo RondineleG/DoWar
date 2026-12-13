@@ -1,0 +1,54 @@
+@inject IJSRuntime JS
+
+<main class="workspace lobby-workspace">
+    <section class="panel lobby-card" aria-labelledby="lobby-title">
+        <span class="dialog-kicker">MULTIPLAYER ONLINE</span>
+        <h1 id="lobby-title">Sala de partida</h1>
+        <div class="invite-code">
+            <label>Código para convidar<input type="text" value="@Room.Code" readonly aria-label="Código para convidar" /></label>
+            <button type="button" class="control outline" @onclick="Copy">@(copied ? "Copiado" : "Copiar código")</button>
+        </div>
+        <div class="lobby-members">
+            @for (var i = 0; i < Room.Capacity; i++)
+            {
+                var index = i;
+                var member = Room.Members.FirstOrDefault(item => item.Id == index);
+                <div class="faction-row" style="--faction:@GamePalette.Color(index)">
+                    <span class="faction-emblem" aria-hidden="true">@GamePalette.Shape(index)</span>
+                    <span class="faction-name"><strong>@(member?.Name ?? "Vaga disponível")</strong>
+                        <small>@(member is null ? "Bot se a vaga ficar livre" : index == Room.ViewerSeat ? "Você" : index == 0 ? "Anfitrião" : "Participante")</small>
+                    </span>
+                </div>
+            }
+        </div>
+        @if (Error is not null) { <p class="error-message" role="alert">@Error</p> }
+        <div class="dialog-actions">
+            <button type="button" class="control outline" @onclick="OnLeave">Sair da sala</button>
+            @if (Room.IsHost)
+            {
+                <button type="button" class="control accent" disabled="@(Room.Members.Count < 2 || busy)" @onclick="Start">Iniciar partida <span aria-hidden="true">→</span></button>
+            }
+            else
+            {
+                <p class="turn-instruction">Aguardando o anfitrião iniciar.</p>
+            }
+        </div>
+    </section>
+</main>
+
+@code {
+    [Parameter, EditorRequired] public RoomSnapshot Room { get; set; } = default!;
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnStart { get; set; }
+    [Parameter] public EventCallback OnLeave { get; set; }
+    private bool copied;
+    private bool busy;
+
+    private async Task Copy() => copied = await JS.InvokeAsync<bool>("doWar.copyRoom", Room.Code);
+    private async Task Start()
+    {
+        busy = true;
+        try { await OnStart.InvokeAsync(); }
+        finally { busy = false; }
+    }
+}

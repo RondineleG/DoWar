@@ -1,0 +1,77 @@
+<ModalFrame Heading="Nova partida" OnClose="OnClose">
+    <form class="setup-form" @onsubmit="Start" @onsubmit:preventDefault>
+        <fieldset>
+            <legend>Modo de partida</legend>
+            <div class="mode-options">
+                @foreach (var value in Enum.GetValues<Mode>())
+                {
+                    <label class="mode-option">
+                        <input type="radio" name="game-mode" checked="@(mode == value)" @onchange="() => mode = value" />
+                        <strong>@(value == Mode.Solo ? "Contra bots" : value == Mode.HotSeat ? "Hot-seat" : "Misto")</strong>
+                        <small>@(value == Mode.Solo ? "Um jogador" : value == Mode.HotSeat ? "Mesmo dispositivo" : "Humanos e bots")</small>
+                    </label>
+                }
+            </div>
+        </fieldset>
+        <div class="setup-fields">
+            <label>Participantes
+                <select @bind="seats">
+                    <option value="3">3 participantes</option>
+                    <option value="4">4 participantes</option>
+                </select>
+            </label>
+            @if (mode == Mode.Mixed)
+            {
+                <label>Jogadores humanos
+                    <select @bind="humans">
+                        @for (var count = 2; count < seats; count++)
+                        {
+                            <option value="@count">@count</option>
+                        }
+                    </select>
+                </label>
+            }
+        </div>
+        <div class="setup-fields player-inputs">
+            @for (var i = 0; i < HumanCount; i++)
+            {
+                var index = i;
+                <label>Jogador @(index + 1)
+                    <input type="text" maxlength="20" @bind="names[index]" placeholder="@($"Jogador {index + 1}")" />
+                </label>
+            }
+        </div>
+        <div class="dialog-actions">
+            <button type="button" class="control outline" @onclick="OnClose">Cancelar</button>
+            <button type="submit" class="control accent">Iniciar partida <span aria-hidden="true">→</span></button>
+        </div>
+    </form>
+</ModalFrame>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<GameOptions> OnStart { get; set; }
+
+    private enum Mode { Solo, HotSeat, Mixed }
+    private Mode mode;
+    private int seats = 4;
+    private int humans = 2;
+    private readonly string[] names = ["", "", "", ""];
+    private static readonly string[] BotNames = ["Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma"];
+
+    private int HumanCount => mode switch
+    {
+        Mode.Solo => 1,
+        Mode.HotSeat => seats,
+        _ => Math.Min(humans, seats - 1)
+    };
+
+    private Task Start()
+    {
+        var options = Enumerable.Range(0, seats).Select(id => id >= HumanCount
+            ? new SeatOptions(BotNames[id], true)
+            : new SeatOptions(string.IsNullOrWhiteSpace(names[id])
+                ? mode == Mode.Solo ? "Você" : $"Jogador {id + 1}" : names[id].Trim(), false)).ToArray();
+        return OnStart.InvokeAsync(new(options, Random.Shared.Next()));
+    }
+}

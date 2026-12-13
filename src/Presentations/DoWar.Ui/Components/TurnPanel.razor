@@ -1,0 +1,122 @@
+<section class="panel turn-panel" aria-labelledby="turn-heading">
+    <div class="turn-top" style="--active-color:@GamePalette.Color(Game.ActiveSeat)">
+        <div class="turn-label"><span class="turn-pip"></span>@(Game.Outcome is not null ? "PARTIDA ENCERRADA" : Game.AwaitingHandoff ? "PRÓXIMO JOGADOR" : Seat.IsBot ? "TURNO DO BOT" : CanPlay ? "SEU TURNO" : "TURNO ADVERSÁRIO")</div>
+        <h2 id="turn-heading">@(Game.Outcome is not null ? "Resultado" : Game.Phase == TurnPhase.Reinforcements ? "Reforços" : "Operações")</h2>
+        <div class="phase-track">
+            <span class="@(Game.Phase == TurnPhase.Reinforcements ? "active-phase" : "done-phase")"><i>1</i> Reforçar</span>
+            <span class="@(Game.Phase == TurnPhase.Operations ? "active-phase" : Game.Outcome is not null ? "done-phase" : null)"><i>2</i> Operar</span>
+            <span class="@(Game.Outcome is not null ? "active-phase" : null)"><i>3</i> Encerrar</span>
+        </div>
+    </div>
+    <div class="turn-body">
+        @if (Game.Outcome is { } outcome)
+        {
+            <p class="turn-instruction">@(outcome.Winner is int winner ? $"{Game.Seats[winner].Name} venceu a partida." : "O limite de rodadas foi atingido.")</p>
+        }
+        else if (Seat.IsBot)
+        {
+            <p class="turn-instruction"><strong>@Seat.Name</strong> está jogando. Você pode consultar o mapa enquanto aguarda.</p>
+        }
+        else if (Game.AwaitingHandoff)
+        {
+            <p class="turn-instruction">Aguardando @Seat.Name assumir o dispositivo.</p>
+        }
+        else if (!CanPlay)
+        {
+            <p class="turn-instruction"><strong>@Seat.Name</strong> está jogando. Aguarde a sua vez.</p>
+        }
+        else
+        {
+            <div class="turn-counter">
+                <span>@(Game.Phase == TurnPhase.Reinforcements ? "Tropas disponíveis" : "Ações restantes")</span>
+                <strong>@(Game.Phase == TurnPhase.Reinforcements ? Game.Reinforcements : Game.ActionsLeft)<small>@(Game.Phase == TurnPhase.Operations ? "/ 3" : null)</small></strong>
+            </div>
+            @if (Selected is { } selected)
+            {
+                var territory = Game.Map.Territories[selected.Id];
+                <div class="selected-detail">
+                    <span class="small uppercase">Território selecionado</span>
+                    <strong>@territory.Name</strong>
+                    <span class="territory-facts">
+                        <span style="--faction:@GamePalette.Color(selected.Owner)"><i aria-hidden="true">@GamePalette.Shape(selected.Owner)</i> @Game.Seats[selected.Owner].Name</span>
+                        <span>@selected.Troops @(selected.Troops == 1 ? "tropa" : "tropas")</span>
+                    </span>
+                    <span class="territory-facts">
+                        <span>@(selected.Supplied ? "Abastecido" : "Sem abastecimento")</span>
+                        @if (territory.Depot) { <span class="depot-label">◇ Depósito</span> }
+                    </span>
+                </div>
+            }
+
+            @if (Game.Phase == TurnPhase.Reinforcements)
+            {
+                <p class="turn-instruction">Selecione um território próprio para receber os reforços.</p>
+                <div class="command-row">
+                    @Stepper(Game.Reinforcements, Selected?.Owner == Game.ActiveSeat)
+                    <button type="button" class="control accent" disabled="@(Selected?.Owner != Game.ActiveSeat)"
+                        @onclick="Reinforce"><span aria-hidden="true">+</span> Reforçar</button>
+                </div>
+            }
+            else
+            {
+                @if (Game.ActionsLeft == 0)
+                {
+                    <p class="turn-instruction">As operações deste turno foram usadas.</p>
+                }
+                else if (Origin is int from)
+                {
+                    <p class="turn-instruction">Origem <strong>@Game.Map.Territories[from].Name</strong>. Escolha um vizinho para atacar ou mover tropas.</p>
+                }
+                else
+                {
+                    <p class="turn-instruction">Escolha seu território de origem e um vizinho ligado por rota.</p>
+                }
+
+                @if (CanOperate)
+                {
+                    <div class="command-row">
+                        @Stepper(MaxOperation, true)
+                        <button type="button" class="control accent" @onclick="Operate">@(Selected?.Owner == Game.ActiveSeat ? "Mover" : "Atacar") <span aria-hidden="true">→</span></button>
+                    </div>
+                }
+                @if (Selected?.Owner == Game.ActiveSeat && Selection != Origin)
+                {
+                    <button type="button" class="control text-button" @onclick="OnResetOrigin">Usar como origem</button>
+                }
+                <button type="button" class="control @(Game.ActionsLeft == 0 ? "accent" : "outline") end-turn" @onclick="EndTurn">Encerrar turno <span aria-hidden="true">→</span></button>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameSnapshot Game { get; set; } = default!;
+    [Parameter] public int? Selection { get; set; }
+    [Parameter] public int? Origin { get; set; }
+    [Parameter] public bool CanPlay { get; set; } = true;
+    [Parameter] public int Amount { get; set; }
+    [Parameter] public EventCallback<int> OnAmount { get; set; }
+    [Parameter] public EventCallback<GameCommand> OnCommand { get; set; }
+    [Parameter] public EventCallback OnResetOrigin { get; set; }
+
+    private SeatView Seat => Game.Seats[Game.ActiveSeat];
+    private TerritoryView? Selected => Selection is int id ? Game.Territories[id] : null;
+    private bool CanOperate => Game.ActionsLeft > 0 && Origin is int source && Selection is int target
+        && Game.Map.Territories[source].Neighbors.Contains(target) && MaxOperation > 0;
+    private int MaxOperation => Origin is int source
+        ? Math.Min(Game.Territories[source].Troops - 1, Selected?.Owner == Game.ActiveSeat ? int.MaxValue : 3)
+        : 0;
+
+    private RenderFragment Stepper(int max, bool enabled) => @<div class="stepper" role="group" aria-label="Quantidade de tropas">
+        <button type="button" aria-label="Diminuir quantidade" disabled="@(!enabled || Amount <= 1)" @onclick="() => OnAmount.InvokeAsync(Amount - 1)">−</button>
+        <output aria-label="Tropas selecionadas">@Math.Min(Amount, max)</output>
+        <button type="button" aria-label="Aumentar quantidade" disabled="@(!enabled || Amount >= max)" @onclick="() => OnAmount.InvokeAsync(Amount + 1)">+</button>
+    </div>;
+
+    private Task Reinforce() => OnCommand.InvokeAsync(new GameCommand(CommandKind.Reinforce,
+        Target: Selection!.Value, Amount: Math.Min(Amount, Game.Reinforcements)));
+    private Task Operate() => OnCommand.InvokeAsync(new GameCommand(
+        Selected?.Owner == Game.ActiveSeat ? CommandKind.Move : CommandKind.Attack,
+        Origin!.Value, Selection!.Value, Math.Min(Amount, MaxOperation)));
+    private Task EndTurn() => OnCommand.InvokeAsync(new GameCommand(CommandKind.EndTurn));
+}

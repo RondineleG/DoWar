@@ -1,0 +1,387 @@
+@implements IDisposable
+@inject IGameSession Session
+@inject IRoomSession Room
+
+<header class="site-header">
+    <div class="header-inner">
+        <a href="./" class="brand" aria-label="DoWar, campo de jogo" @onclick:preventDefault @onclick="CloseDialog">
+            <span class="brand-emblem" aria-hidden="true"><span>◆</span></span>
+            <span>Do<span>War</span></span>
+        </a>
+        <nav aria-label="Navegação">
+            <button type="button" class="nav-link current" @onclick="CloseDialog"><span aria-hidden="true">◈</span> Campo de jogo</button>
+            <button type="button" class="nav-link" @onclick="OpenHelp"><span aria-hidden="true">?</span> Como jogar</button>
+        </nav>
+        <div class="header-actions">
+            @if (onlineMode)
+            {
+                <button type="button" class="control outline new-game" @onclick="LeaveRoom">Sair da sala</button>
+            }
+            else
+            {
+                <button type="button" class="control outline online-entry" @onclick="OpenOnline"><span aria-hidden="true">◎</span> Online</button>
+                <button type="button" class="control outline new-game" @onclick="OpenSetup"><span aria-hidden="true">+</span> Nova partida</button>
+            }
+        </div>
+    </div>
+</header>
+
+@if (onlineMode && Room.Snapshot is { Game: null } lobby)
+{
+    <RoomLobby Room="lobby" Error="@(Room.Reconnecting ? "Reconectando à sala…" : Room.Error)" OnStart="Room.StartAsync" OnLeave="LeaveRoom" />
+}
+else if (game is { } match)
+{
+    <main class="workspace" aria-label="Partida DoWar">
+        <div class="workspace-title">
+            <div>
+                <div class="match-mode"><span class="signal-dot"></span>@Mode</div>
+                <h1>@match.Map.Name</h1>
+            </div>
+            <div class="round-indicator" aria-label="@($"Rodada {match.Round} de {match.MaxRounds}")">
+                <span>RODADA</span>
+                <strong>@match.Round.ToString("00")</strong><small>/ @match.MaxRounds</small>
+            </div>
+        </div>
+
+        @if (onlineMode && Room.Snapshot is { } room)
+        {
+            <div class="room-strip" aria-label="Status da sala">
+                <strong>Sala @room.Code</strong>
+                <span>@(Room.Reconnecting ? "Reconectando…" : room.ViewerReplaced ? "Sua vaga passou a ser controlada por um bot" : room.Deadline is { } deadline ? $"Tempo do turno: {Math.Max(0, (int)Math.Ceiling((deadline - DateTimeOffset.UtcNow).TotalSeconds))} s" : "Partida encerrada")</span>
+            </div>
+        }
+        <div class="game-grid" inert="@match.AwaitingHandoff">
+            <div class="primary-column">
+                <MapView Game="match" Selected="selection" Origin="origin" OnSelect="SelectTerritory" />
+                <section class="panel activity" aria-labelledby="activity-heading">
+                    <div class="panel-heading"><h2 id="activity-heading"><span class="section-icon" aria-hidden="true">≋</span> Registro da partida</h2><span class="muted small">Últimos eventos</span></div>
+                    <div class="event-list" role="log" aria-label="Últimos eventos">
+                        @foreach (var entry in match.Events.Reverse().Take(5))
+                        {
+                            <div class="event-item" @key="entry.Id">
+                                <span class="event-icon @entry.Kind.ToString().ToLowerInvariant()" aria-hidden="true">@EventIcon(entry.Kind)</span>
+                                <span>@entry.Message</span>
+                                @if (entry.Battle is { } battle)
+                                {
+                                    <span class="battle-score" title="Ataque × defesa">@(battle.AttackerRoll + battle.AttackerBonus) × @(battle.DefenderRoll + battle.DefenderBonus)</span>
+                                }
+                                <span class="event-round">R@entry.Round.ToString("00")</span>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </div>
+
+            <aside class="sidebar" aria-label="Controles e participantes">
+                <TurnPanel Game="match" Selection="selection" Origin="origin" Amount="amount"
+                    OnAmount="ChangeAmount" OnCommand="Send" OnResetOrigin="ResetOrigin" CanPlay="CanControl" />
+                @if (message is not null)
+                {
+                    <p class="error-message" role="alert">@message</p>
+                }
+                @if (match.Objective is not null && !match.AwaitingHandoff)
+                {
+                    <ObjectiveCard Objective="match.Objective" />
+                }
+                <section class="panel factions" aria-labelledby="factions-heading">
+                    <div class="panel-heading"><h2 id="factions-heading"><span class="section-icon" aria-hidden="true">⚑</span> Facções</h2><span class="muted small">@match.Seats.Count(seat => !seat.Eliminated)/@match.Seats.Count</span></div>
+                    @foreach (var seat in match.Seats)
+                    {
+                        <div class="faction-row @(seat.Id == match.ActiveSeat && match.Outcome is null ? "active-seat" : null)" style="--faction:@GamePalette.Color(seat.Id)">
+                            <span class="faction-emblem" aria-hidden="true">@GamePalette.Shape(seat.Id)</span>
+                            <span class="faction-name"><strong>@seat.Name</strong><small>@(seat.Eliminated ? "Eliminado" : seat.IsBot ? "Bot" : "Jogador local")</small></span>
+                            <span class="faction-count" title="Territórios controlados" aria-label="@($"{seat.Territories} territórios")">@seat.Territories.ToString("00")</span>
+                        </div>
+                    }
+                </section>
+            </aside>
+        </div>
+    </main>
+
+    @if (match.AwaitingHandoff && dialog is null)
+    {
+        <ModalFrame Heading="Passe o dispositivo" ClassName="handoff">
+            <p>É o turno de <strong>@match.Seats[match.ActiveSeat].Name</strong>. Entregue o dispositivo antes de abrir a missão e os controles.</p>
+            <button type="button" class="control accent" @onclick="ConfirmHandoff">Assumir turno <span aria-hidden="true">→</span></button>
+        </ModalFrame>
+    }
+    else if (match.Outcome is { } outcome && dialog is null && !resultDismissed)
+    {
+        <ModalFrame Heading="@ResultTitle(match, outcome)" OnClose="DismissResult">
+            <span class="dialog-kicker">FIM DA PARTIDA · RODADA @match.Round</span>
+            <p>@ResultDescription(outcome)</p>
+            @if (outcome.RevealedObjective is { } objective)
+            {
+                <p class="result-objective"><strong>@objective.Name</strong><br />@objective.Description</p>
+            }
+            <div class="dialog-actions">
+                <button type="button" class="control outline" @onclick="DismissResult">Ver tabuleiro</button>
+                @if (onlineMode)
+                {
+                    <button type="button" class="control accent" @onclick="LeaveRoom">Voltar ao jogo local <span aria-hidden="true">→</span></button>
+                }
+                else
+                {
+                    <button type="button" class="control accent" @onclick="OpenSetup">Jogar novamente <span aria-hidden="true">→</span></button>
+                }
+            </div>
+        </ModalFrame>
+    }
+}
+
+@if (dialog == "setup")
+{
+    <MatchSetup OnClose="CloseDialog" OnStart="StartNewMatch" />
+}
+else if (dialog == "online")
+{
+    <RoomEntry Room="Room" OnEnter="EnterRoom" OnClose="CloseDialog" />
+}
+else if (dialog == "help")
+{
+    <ModalFrame Heading="Como jogar" OnClose="CloseDialog">
+        <div class="help-rules">
+            <p><strong>01 · Reforce</strong> Selecione um território próprio e distribua as tropas do turno. Territórios conectados a um depósito próprio contam para o bônus.</p>
+            <p><strong>02 · Opere</strong> Escolha uma origem e um vizinho. Cada ataque ou movimento usa uma das três ações do turno. Preserve uma tropa de guarda na origem.</p>
+            <p><strong>03 · Ataque</strong> Cada lado rola um dado. O ataque soma as tropas comprometidas, e a defesa soma até três tropas. A defesa vence o empate. Ao eliminar a guarnição, as tropas comprometidas ocupam o território.</p>
+            <p><strong>04 · Encerre</strong> Cumpra sua missão secreta ao fim do turno. A partida também termina quando resta uma facção ou quando a última rodada termina em empate.</p>
+        </div>
+        <button type="button" class="control accent" @onclick="CloseDialog">Voltar ao mapa <span aria-hidden="true">→</span></button>
+    </ModalFrame>
+}
+
+@code {
+    private GameSnapshot? game;
+    private int? selection;
+    private int? origin;
+    private int amount = 1;
+    private string? message;
+    private string? dialog;
+    private bool resultDismissed;
+    private bool onlineMode;
+    private bool sending;
+    private CancellationTokenSource? botTimer;
+
+    private bool CanControl => !onlineMode || Room.Snapshot is { Game: { } current, ViewerReplaced: false } room
+        && room.ViewerSeat == current.ActiveSeat && !Room.Reconnecting;
+
+    private string Mode => onlineMode ? "PARTIDA ONLINE" : game is null || game.Seats.All(seat => !seat.IsBot) ? "HOT-SEAT LOCAL"
+        : game.Seats.Count(seat => !seat.IsBot) == 1 ? "PARTIDA CONTRA BOTS" : "PARTIDA LOCAL MISTA";
+
+    protected override void OnInitialized()
+    {
+        Room.Changed += OnRoomChanged;
+        if (Session.Snapshot is null)
+        {
+            SeatOptions[] seats = [new("Você", false), new("Casa da Maré", true), new("Vanguarda Rubra", true), new("Círculo da Bruma", true)];
+            var seed = Random.Shared.Next();
+            // O mapa rápido abre no turno do humano. A ordem das demais vagas continua sorteada.
+            do { Session.Start(new(seats, seed++)); } while (Session.Snapshot!.ActiveSeat != 0);
+        }
+        Refresh(resetSelection: true);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (await Room.RestoreAsync())
+        {
+            EnterRoom();
+            StateHasChanged();
+        }
+        else
+        {
+            await PlayBots();
+        }
+    }
+
+    private async Task StartNewMatch(GameOptions options)
+    {
+        botTimer?.Cancel();
+        Session.Start(options);
+        resultDismissed = false;
+        dialog = null;
+        Refresh(resetSelection: true);
+        await PlayBots();
+    }
+
+    private void Refresh(bool resetSelection = false)
+    {
+        var previous = game;
+        game = onlineMode ? Room.Snapshot?.Game : Session.Snapshot;
+        if (game is null) return;
+        if (resetSelection || previous?.ActiveSeat != game.ActiveSeat || previous?.Round != game.Round)
+        {
+            message = null;
+            SelectDefault();
+        }
+    }
+
+    private void SelectDefault()
+    {
+        origin = null;
+        selection = null;
+        amount = 1;
+        if (game is null || !CanControl || game.AwaitingHandoff || game.Outcome is not null || game.Seats[game.ActiveSeat].IsBot) return;
+
+        var first = game.Territories.Where(territory => territory.Owner == game.ActiveSeat)
+            .OrderByDescending(territory => game.Map.Territories[territory.Id].Depot).FirstOrDefault();
+        if (first is not null) SelectTerritory(first.Id);
+    }
+
+    private void SelectTerritory(int id)
+    {
+        if (game is null || game.AwaitingHandoff) return;
+        selection = id;
+        message = null;
+        var selected = game.Territories[id];
+        if (game.Phase == TurnPhase.Reinforcements)
+        {
+            amount = Math.Max(1, game.Reinforcements);
+            return;
+        }
+        if (!CanControl || game.Phase != TurnPhase.Operations || game.Seats[game.ActiveSeat].IsBot) return;
+
+        if (selected.Owner == game.ActiveSeat && (origin is not int from || from == id
+            || game.Territories[from].Troops <= 1 || !game.Map.Territories[from].Neighbors.Contains(id)))
+        {
+            origin = id;
+            amount = 1;
+        }
+        else if (origin is int source)
+        {
+            var available = game.Territories[source].Troops - 1;
+            amount = selected.Owner == game.ActiveSeat ? 1 : Math.Max(1, Math.Min(3, available));
+        }
+    }
+
+    private void ResetOrigin()
+    {
+        origin = selection is int id && game is not null && game.Territories[id].Owner == game.ActiveSeat ? id : null;
+        amount = 1;
+        message = null;
+    }
+
+    private void ChangeAmount(int value) => amount = value;
+
+    private async Task Send(GameCommand command)
+    {
+        if (sending || !CanControl) return;
+        sending = true;
+        CommandResult result;
+        try
+        {
+            result = onlineMode ? await Room.SendAsync(command) : Session.Send(command);
+        }
+        finally { sending = false; }
+        message = result.Error;
+        if (!result.Accepted) return;
+
+        Refresh();
+        if (game is { Phase: TurnPhase.Reinforcements })
+            amount = Math.Max(1, game.Reinforcements);
+        if (game is { Phase: TurnPhase.Operations } && command.Kind == CommandKind.Reinforce)
+        {
+            origin = command.Target;
+            selection = command.Target;
+            amount = 1;
+        }
+        if (command.Kind is CommandKind.Attack or CommandKind.Move && origin is int source && game is not null)
+        {
+            if (command.Kind == CommandKind.Attack && game.Territories[command.Target].Owner == game.ActiveSeat)
+                origin = command.Target;
+            amount = Math.Max(1, Math.Min(amount, game.Territories[origin ?? source].Troops - 1));
+        }
+
+        await PlayBots();
+    }
+
+    private async Task PlayBots()
+    {
+        if (onlineMode || game is null || game.Outcome is not null || !game.Seats[game.ActiveSeat].IsBot) return;
+        botTimer?.Cancel();
+        var timer = new CancellationTokenSource();
+        botTimer = timer;
+
+        try
+        {
+            while (game is not null && game.Outcome is null && game.Seats[game.ActiveSeat].IsBot)
+            {
+                StateHasChanged();
+                await Task.Delay(330, timer.Token);
+                if (!Session.AdvanceBot()) break;
+                Refresh();
+            }
+        }
+        catch (OperationCanceledException) when (timer.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(botTimer, timer)) botTimer = null;
+            timer.Dispose();
+        }
+    }
+
+    private void ConfirmHandoff()
+    {
+        Session.AcknowledgeHandoff();
+        Refresh(resetSelection: true);
+    }
+
+    private void EnterRoom()
+    {
+        botTimer?.Cancel();
+        onlineMode = true;
+        dialog = null;
+        resultDismissed = false;
+        Refresh(resetSelection: true);
+    }
+
+    private async Task LeaveRoom()
+    {
+        onlineMode = false;
+        await Room.LeaveAsync();
+        message = null;
+        resultDismissed = false;
+        Refresh(resetSelection: true);
+        await PlayBots();
+    }
+
+    private void OnRoomChanged()
+    {
+        if (!onlineMode) return;
+        _ = InvokeAsync(() =>
+        {
+            Refresh();
+            StateHasChanged();
+        });
+    }
+
+    private void OpenOnline() => dialog = "online";
+    private void OpenSetup() => dialog = "setup";
+    private void OpenHelp() => dialog = "help";
+    private void CloseDialog() => dialog = null;
+    private void DismissResult() => resultDismissed = true;
+
+    private static string ResultTitle(GameSnapshot match, MatchOutcome outcome) =>
+        outcome.Winner is int id ? $"{match.Seats[id].Name} venceu" : "A partida terminou empatada";
+
+    private static string ResultDescription(MatchOutcome outcome) => outcome.Reason switch
+    {
+        FinishReason.Objective => "A missão secreta foi cumprida.",
+        FinishReason.LastPlayer => "Uma única facção continuou no mapa.",
+        _ => "O limite de rodadas foi atingido."
+    };
+
+    private static string EventIcon(EventKind kind) => kind switch
+    {
+        EventKind.Attacked => "⚔", EventKind.Conquered => "⚑", EventKind.Reinforced => "+",
+        EventKind.Moved => "↗", EventKind.Eliminated => "×", EventKind.Finished => "★", _ => "↻"
+    };
+
+    public void Dispose()
+    {
+        Room.Changed -= OnRoomChanged;
+        botTimer?.Cancel();
+    }
+}

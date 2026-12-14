@@ -27,7 +27,7 @@
                             var territory = Game.Territories[definition.Id];
                             @foreach (var boundary in Boundaries(definition))
                             {
-                                <button type="button" tabindex="-1" class="land-cell @(Selected == definition.Id ? "current-land" : null) @HintClass(definition.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
+                                <button type="button" class="land-cell @(Selected == definition.Id ? "current-land" : null) @HintClass(definition.Id) @PulseClass(definition.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
                                     style="@PolygonStyle(boundary, territory.Owner)" @onclick="() => Select(definition.Id)"></button>
                             }
                         }
@@ -77,7 +77,7 @@
                     {
                         var territory = Game.Territories[definition.Id];
                         var owner = Game.Seats[territory.Owner];
-                        <button type="button" class="map-marker @(Selected == definition.Id ? "selected-marker" : null) @(Origin == definition.Id ? "origin-marker" : null) @HintClass(definition.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
+                        <button type="button" class="map-marker @(Selected == definition.Id ? "selected-marker" : null) @(Origin == definition.Id ? "origin-marker" : null) @HintClass(definition.Id) @PulseClass(definition.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
                             style="@Coordinates(definition.Marker ?? definition.Center);--faction:@GamePalette.Color(territory.Owner)"
                             aria-label="@TerritoryLabel(definition, territory, owner)" aria-pressed="@(Selected == definition.Id)"
                             @onclick="() => Select(definition.Id)" @key="definition.Id">
@@ -128,7 +128,7 @@
                     @foreach (var definition in Game.Map.Territories.Where(item => item.Region == region.Id))
                     {
                         var territory = Game.Territories[definition.Id];
-                        <button type="button" class="territory-list-item @(Selected == territory.Id ? "selected" : null) @HintClass(territory.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
+                        <button type="button" class="territory-list-item @(Selected == territory.Id ? "selected" : null) @HintClass(territory.Id) @PulseClass(territory.Id) @(Dimmed(territory) ? "dimmed" : Own(territory) ? "own" : null)"
                             style="--faction:@GamePalette.Color(territory.Owner)" aria-pressed="@(Selected == territory.Id)" @onclick="() => Select(territory.Id)">
                             <span class="territory-list-shape" aria-hidden="true">@GamePalette.Shape(territory.Owner)</span>
                             <span><strong>@definition.Name</strong><small>@Game.Seats[territory.Owner].Name · @(territory.Supplied ? "abastecido" : "sem abastecimento")</small></span>
@@ -188,6 +188,8 @@
     [Parameter] public IReadOnlySet<int>? AttackTargets { get; set; }
     [Parameter] public IReadOnlySet<int>? MoveTargets { get; set; }
     [Parameter] public IReadOnlySet<int>? Threatened { get; set; }
+    [Parameter] public int? PulseTerritory { get; set; }
+    [Parameter] public string? PulseTone { get; set; }
     [Parameter] public EventCallback<int> OnSelect { get; set; }
 
     private ElementReference canvas;
@@ -223,6 +225,9 @@
         if (Threatened?.Contains(id) == true) classes.Add("threatened");
         return string.Join(' ', classes);
     }
+
+    private string PulseClass(int id) =>
+        PulseTerritory == id && PulseTone is { } tone ? $"pulse-{tone}" : "";
 
     private bool Dimmed(TerritoryView territory) =>
         spotlight && territory.Owner != Game.ActiveSeat;

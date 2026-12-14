@@ -12,7 +12,7 @@ async function client(options) {
     const page = await browser.newPage(options);
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
-    await page.getByRole('heading', { name: 'Brasil', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Brasil', exact: true }).waitFor({ timeout: 90_000 });
     return page;
 }
 
@@ -37,7 +37,7 @@ async function local() {
     await page.locator('.battle-score').first().waitFor();
     await page.getByRole('button', { name: 'Encerrar turno' }).click();
     await page.getByText('TURNO DO BOT').waitFor();
-    await page.getByText('SEU TURNO').waitFor({ timeout: 30_000 });
+    await page.getByText('SEU TURNO').waitFor({ timeout: 60_000 });
 
     await page.getByRole('button', { name: 'Como jogar' }).click();
     await page.getByRole('dialog', { name: 'Como jogar' }).waitFor();
@@ -56,7 +56,7 @@ async function fallbackAndHotSeat() {
         };
     });
     await page.goto(url);
-    await page.getByRole('heading', { name: 'Brasil' }).waitFor();
+    await page.getByRole('heading', { name: 'Brasil' }).waitFor({ timeout: 90_000 });
     await page.getByRole('button', { name: 'Estados e DF', exact: true }).click();
     assert.equal(await page.locator('.territory-list-item').count(), 27);
     await page.getByRole('button', { name: 'Cidades', exact: true }).click();
@@ -66,10 +66,9 @@ async function fallbackAndHotSeat() {
     assert.ok(await page.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
     await page.getByRole('button', { name: 'Nova partida' }).click();
     await page.getByRole('radio', { name: /Hot-seat/ }).check();
-    await page.getByRole('dialog').getByRole('combobox', { name: 'Participantes' }).selectOption('3');
     await page.getByRole('button', { name: 'Iniciar partida' }).click();
 
-    for (let turn = 0; turn < 36; turn++) {
+    for (let turn = 0; turn < 72; turn++) {
         const handoff = page.getByRole('dialog', { name: 'Passe o dispositivo' });
         await handoff.waitFor();
         assert.equal(await page.getByText('Missão secreta', { exact: true }).count(), 0);
@@ -90,7 +89,6 @@ async function online() {
     try {
         await host.getByRole('button', { name: 'Online', exact: false }).click();
         await host.getByLabel('Seu nome').fill('Anfitriã');
-        await host.getByLabel('Vagas').selectOption('3');
         await host.getByRole('button', { name: 'Criar sala' }).click();
         const invite = host.getByRole('textbox', { name: 'Código para convidar' });
         await invite.waitFor();

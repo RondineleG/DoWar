@@ -62,20 +62,36 @@ else if (game is { } match)
                 }
                 <MapView @key="match.Map.Scenario" Game="match" Selected="selection" Origin="origin"
                     AttackTargets="hints.Attack" MoveTargets="hints.Move" Threatened="hints.Threatened"
+                    PulseTerritory="PulseTerritory" PulseTone="PulseTone"
                     OnSelect="SelectTerritory" />
                 <section class="panel activity" aria-labelledby="activity-heading">
                     <div class="panel-heading"><h2 id="activity-heading"><span class="section-icon" aria-hidden="true">≋</span> Registro da partida</h2><span class="muted small">Últimos eventos</span></div>
                     <div class="event-list" role="log" aria-label="Últimos eventos">
-                        @foreach (var entry in match.Events.Reverse().Take(5))
+                        @foreach (var entry in match.Events.Reverse().Take(8))
                         {
-                            <div class="event-item" @key="entry.Id">
+                            <div class="event-item @(entry.Battle is not null ? "battle-item" : null)" @key="entry.Id">
                                 <span class="event-icon @entry.Kind.ToString().ToLowerInvariant()" aria-hidden="true">@EventIcon(entry.Kind)</span>
-                                <span>@entry.Message</span>
+                                <span class="event-body">
+                                    <span class="event-text">@entry.Message</span>
+                                    @if (entry.Battle is { } detail)
+                                    {
+                                        <span class="battle-rounds" aria-label="Detalhe dos dados">
+                                            @for (var i = 0; i < Math.Min(detail.AttackerDice.Length, detail.DefenderDice.Length); i++)
+                                            {
+                                                var attacker = detail.AttackerDice[i];
+                                                var defender = detail.DefenderDice[i];
+                                                var tone = attacker > defender ? "round-win" : attacker == defender ? "round-draw" : "round-loss";
+                                                <span class="@tone">@attacker × @defender</span>
+                                            }
+                                            @if (detail.Conquered) { <span class="round-win">conquistou</span> }
+                                        </span>
+                                    }
+                                </span>
                                 @if (entry.Battle is { } battle)
                                 {
                                     <span class="battle-score @BattleTone(battle)" title="@BattleTitle(match, battle)">@DiceFaces(battle.AttackerDice) × @DiceFaces(battle.DefenderDice) · −@battle.AttackerLosses/−@battle.DefenderLosses</span>
                                 }
-                                <span class="event-round">R@entry.Round.ToString("00")</span>
+                                <span class="event-round">@($"R{entry.Round:00}")</span>
                             </div>
                         }
                     </div>
@@ -185,7 +201,8 @@ else if (dialog == "help")
         Room.Changed += OnRoomChanged;
         if (Session.Snapshot is null)
         {
-            SeatOptions[] seats = [new("Você", false), new("Casa da Maré", true), new("Vanguarda Rubra", true), new("Círculo da Bruma", true)];
+            SeatOptions[] seats = [new("Você", false), new("Casa da Maré", true), new("Vanguarda Rubra", true),
+                new("Círculo da Bruma", true), new("Legião Amazônica", true), new("Pacto do Litoral", true)];
             var seed = Random.Shared.Next();
             // O mapa rápido abre no turno do humano. A ordem das demais vagas continua sorteada.
             do { Session.Start(new(seats, seed++)); } while (Session.Snapshot!.ActiveSeat != 0);
@@ -399,6 +416,17 @@ else if (dialog == "help")
     private void OpenHelp() => dialog = "help";
     private void CloseDialog() => dialog = null;
     private void DismissResult() => resultDismissed = true;
+
+    private int? PulseTerritory => game?.Events.LastOrDefault(entry => entry.Battle is not null)?.Battle?.Territory;
+    private string? PulseTone
+    {
+        get
+        {
+            var battle = game?.Events.LastOrDefault(entry => entry.Battle is not null)?.Battle;
+            return battle is null ? null : battle.Conquered ? "conquered"
+                : battle.DefenderLosses > battle.AttackerLosses ? "repelled" : "clash";
+        }
+    }
 
     private static string DiceFaces(int[] dice) =>
         string.Concat(dice.Select(face => "⚀⚁⚂⚃⚄⚅"[(face - 1) % 6]));

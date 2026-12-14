@@ -7,7 +7,9 @@ internal static class GamePalette
         0 => "#e2ae60",
         1 => "#69beb6",
         2 => "#de8375",
-        _ => "#ac96d2"
+        3 => "#ac96d2",
+        4 => "#7fb069",
+        _ => "#6f9fd8"
     };
 
     internal static string Shape(int id) => id switch
@@ -15,6 +17,8 @@ internal static class GamePalette
         0 => "◆",
         1 => "●",
         2 => "▲",
-        _ => "■"
+        3 => "■",
+        4 => "★",
+        _ => "✚"
     };
 }

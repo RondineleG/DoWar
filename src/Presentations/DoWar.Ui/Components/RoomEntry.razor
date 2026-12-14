@@ -25,9 +25,7 @@
             }
             else
             {
-                <label>Vagas
-                    <select @bind="capacity"><option value="3">3 participantes</option><option value="4">4 participantes</option></select>
-                </label>
+                <p class="setup-note">A sala sempre recebe 6 participantes — vagas livres viram bots.</p>
             }
         </div>
         @if (error is not null) { <p class="error-message" role="alert">@error</p> }
@@ -45,7 +43,7 @@
     private string name = "";
     private string code = "";
     private string? error;
-    private int capacity = 4;
+    private int capacity = 6;
     private bool joining;
     private bool busy;
 

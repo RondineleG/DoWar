@@ -26,7 +26,7 @@ public record CommandResult(bool Accepted, string? Error = null);
 public record TerritoryView(int Id, int Owner, int Troops, bool Supplied);
 public record SeatView(int Id, string Name, bool IsBot, int Territories, int Troops, bool Eliminated);
 public record ObjectiveView(ObjectiveKind Kind, string Name, string Description);
-public record BattleView(int Attacker, int Defender, int[] AttackerDice, int[] DefenderDice,
+public record BattleView(int Attacker, int Defender, int Territory, int[] AttackerDice, int[] DefenderDice,
     int AttackerLosses, int DefenderLosses, bool Conquered);
 public record GameEvent(long Id, EventKind Kind, int Round, string Message, BattleView? Battle = null);
 public record MatchOutcome(FinishReason Reason, int? Winner, ObjectiveView? RevealedObjective);

@@ -119,15 +119,34 @@ static void VerifyNoCombatDraw()
 
 static void VerifyDealOptions()
 {
-    foreach (var size in new[] { 3, 4 })
+    foreach (var size in new[] { 3, 4, 6 })
     {
         var engine = new GameEngine(new(
             Enumerable.Range(1, size).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(),
             91, Deal: TerritoryDeal.Balanced));
         var view = engine.View();
         var counts = view.Seats.Select(seat => seat.Territories).Order().ToArray();
-        Check(counts.SequenceEqual(size == 3 ? new[] { 9, 9, 9 } : new[] { 6, 7, 7, 7 }), "lotes do meio a meio");
-        Check(view.Territories.All(territory => territory.Supplied), "rede abastecida no início equilibrado");
+        var expected = size switch
+        {
+            3 => new[] { 9, 9, 9 },
+            4 => new[] { 6, 7, 7, 7 },
+            _ => new[] { 4, 4, 4, 5, 5, 5 }
+        };
+        if (!counts.SequenceEqual(expected))
+        {
+            var detail = view.Territories.Select(t => $"{t.Id}:{view.Map.Territories[t.Id].Name[..2]}=o{t.Owner}{(view.Map.Territories[t.Id].Depot ? "D" : "")}");
+            var adj = view.Territories.Select(t => $"{t.Id}:[{string.Join(",", view.Map.Territories[t.Id].Neighbors)}]");
+            throw new InvalidOperationException($"lotes size={size}: [{string.Join(",", counts)}] esperado [{string.Join(",", expected)}]\n{string.Join(" ", detail)}\n{string.Join(" ", adj)}");
+        }
+        if (view.Territories.Any(territory => !territory.Supplied))
+        {
+            var bad = view.Territories.Where(territory => !territory.Supplied)
+                .Select(territory => $"{territory.Id}:{view.Map.Territories[territory.Id].Name}/d{view.Map.Territories[territory.Id].Depot}/o{territory.Owner}");
+            var depots = view.Territories.Where(territory => territory.Owner != -1)
+                .GroupBy(territory => territory.Owner)
+                .Select(g => $"seat{g.Key}:depots={g.Count(t => view.Map.Territories[t.Id].Depot)} n={g.Count()}");
+            throw new InvalidOperationException($"sem abastecimento size={size}: {string.Join(" ", bad)} | {string.Join(" ", depots)}");
+        }
         foreach (var seat in view.Seats)
         {
             var own = view.Territories.Where(territory => territory.Owner == seat.Id).Select(territory => territory.Id).ToHashSet();
@@ -156,7 +175,9 @@ static void VerifyDealOptions()
         Check(shortGame.Apply(game.ActiveSeat, new(CommandKind.EndTurn)).Accepted, "passagem");
         Check(++steps <= 40, "limite de passadas");
     }
-    Check(shortGame.View() is { Round: 4, Outcome.Reason: FinishReason.Draw }, "empate no limite escolhido");
+    var end = shortGame.View();
+    if (end is not { Round: 4, Outcome.Reason: FinishReason.Draw })
+        throw new InvalidOperationException($"fim inesperado: round={end.Round} outcome={end.Outcome?.Reason} winner={end.Outcome?.Winner} steps={steps}");
 }
 
 static void VerifyTurnLocks()
@@ -200,7 +221,7 @@ static int Simulate(int count)
     var objectiveWins = 0;
     for (var seed = 0; seed < count; seed++)
     {
-        var engine = Create(seed % 2 + 3, seed);
+        var engine = Create(seed % 4 + 3, seed);
         var steps = 0;
         while (!engine.IsFinished)
         {
@@ -263,7 +284,7 @@ static int Simulate(int count)
                         .Select(territory => territory.Id).ToHashSet().SetEquals(reachable), "abastecimento após combate");
                 }
             }
-            Check(++steps <= 240, $"partida sem conclusão na semente {seed}");
+            Check(++steps <= 400, $"partida sem conclusão na semente {seed}");
         }
         if (engine.View().Outcome is { Reason: FinishReason.Objective, Winner: int winner, RevealedObjective: { } mission })
         {

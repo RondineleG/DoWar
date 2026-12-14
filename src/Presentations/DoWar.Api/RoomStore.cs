@@ -11,7 +11,8 @@ public sealed class RoomStore
 {
     private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private const int PreviousRuleVersion = 1;
-    private const int RuleVersion = 3;
+    private const int RuleVersion = 4;
+    private static readonly TimeSpan JoinWindow = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan TurnDuration = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(22);
     private static readonly TimeSpan Reservation = TimeSpan.FromMinutes(2);
@@ -43,7 +44,7 @@ public sealed class RoomStore
     public RoomResult Create(CreateRoomRequest request)
     {
         var name = CleanName(request.Name);
-        if (name is null || request.Capacity is < 3 or > 4) return Fail(422, "Informe um nome e escolha três ou quatro vagas.");
+        if (name is null || request.Capacity is < 2 or > 6) return Fail(422, "Informe um nome e escolha de dois a seis vagas.");
         lock (gate)
         {
             string code;
@@ -51,7 +52,7 @@ public sealed class RoomStore
 
             var token = NewToken();
             var record = new StoredRoom(code, request.Capacity, RuleVersion, [new(name, TokenHash(token))],
-                null, [], 1, null, 0, false, null, null);
+                null, [], 1, null, 0, false, null, null, DateTimeOffset.UtcNow);
             Save(record);
             var room = new RoomRuntime(record, null);
             room.LastSeen[0] = DateTimeOffset.UtcNow;
@@ -98,24 +99,8 @@ public sealed class RoomStore
             if (!TryAuthorize(code, token, out var room, out var seat)) return Unauthorized();
             if (seat != 0) return Fail(403, "Apenas quem criou a sala pode iniciar.");
             if (room.Engine is not null) return Ok(room, seat);
-            if (room.State.Members.Length < 2)
-                return Fail(409, "Convide pelo menos mais uma pessoa antes de começar.");
 
-            var members = room.State.Members.ToList();
-            var names = new[] { "Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma" };
-            while (members.Count < room.State.Capacity) members.Add(new(names[members.Count], null));
-
-            var start = room.State with
-            {
-                Seed = RandomNumberGenerator.GetInt32(int.MaxValue),
-                Members = members.ToArray(),
-                Deadline = DateTimeOffset.UtcNow + TurnDuration,
-                RuleVersion = RuleVersion,
-                Deal = TerritoryDeal.Balanced,
-                MaxRounds = 12,
-                Version = room.State.Version + 1
-            };
-            Commit(room, start, Replay(start));
+            LaunchGame(room, DateTimeOffset.UtcNow);
             return Ok(room, seat);
         }
     }
@@ -142,6 +127,28 @@ public sealed class RoomStore
         }
     }
 
+    private static readonly string[] BotNames =
+        ["Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma", "Legião Amazônica", "Pacto do Litoral"];
+
+    private void LaunchGame(RoomRuntime room, DateTimeOffset now)
+    {
+        var members = room.State.Members.ToList();
+        for (var bot = 0; members.Count < room.State.Capacity; bot++)
+            members.Add(new(BotNames[bot], null));
+
+        var start = room.State with
+        {
+            Seed = RandomNumberGenerator.GetInt32(int.MaxValue),
+            Members = members.ToArray(),
+            Deadline = now + TurnDuration,
+            RuleVersion = RuleVersion,
+            Deal = TerritoryDeal.Balanced,
+            MaxRounds = 12,
+            Version = room.State.Version + 1
+        };
+        Commit(room, start, Replay(start));
+    }
+
     public string[] Tick()
     {
         var changed = new List<string>();
@@ -150,6 +157,12 @@ public sealed class RoomStore
         {
             foreach (var room in rooms.Values)
             {
+                if (room.Engine is null && room.State.CreatedAt is { } created && now >= created + JoinWindow)
+                {
+                    LaunchGame(room, now);
+                    changed.Add(room.State.Code);
+                }
+
                 var engine = room.Engine;
                 if (engine is null || engine.IsFinished) continue;
 
@@ -271,7 +284,8 @@ public sealed class RoomStore
         if (game is not null)
             game = game with { Seats = game.Seats.Select(entry =>
                 entry with { IsBot = members[entry.Id].IsBot || (state.BotTurn && entry.Id == game.ActiveSeat) }).ToArray() };
-        return new(state.Code, state.Capacity, seat, seat == 0, state.Version, members, game, state.Deadline, replaced);
+        return new(state.Code, state.Capacity, seat, seat == 0, state.Version, members, game, state.Deadline, replaced,
+            room.Engine is null && state.CreatedAt is { } created ? created + JoinWindow : null);
     }
 
     private static string? CleanName(string? value) => value?.Trim() is { Length: >= 1 and <= 20 } name ? name : null;
@@ -284,7 +298,7 @@ public sealed class RoomStore
     private sealed record StoredCommand(int Seat, Guid? Id, GameCommand Command);
     private sealed record StoredRoom(string Code, int Capacity, int RuleVersion, StoredMember[] Members,
         int? Seed, StoredCommand[] Commands, long Version, DateTimeOffset? Deadline, int Replaced, bool BotTurn,
-        TerritoryDeal? Deal = null, int? MaxRounds = null);
+        TerritoryDeal? Deal = null, int? MaxRounds = null, DateTimeOffset? CreatedAt = null);
     private sealed class RoomRuntime(StoredRoom state, GameEngine? engine)
     {
         public StoredRoom State { get; set; } = state;

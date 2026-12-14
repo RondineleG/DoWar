@@ -33,9 +33,9 @@ public sealed class GameEngine
     public GameEngine(GameOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.Seats.Count is < 3 or > 4 || options.Seats.Any(seat =>
+        if (options.Seats.Count is < 2 or > 6 || options.Seats.Any(seat =>
             string.IsNullOrWhiteSpace(seat.Name) || seat.Name.Trim().Length > 20))
-            throw new ArgumentException("Escolha três ou quatro participantes com nomes de até 20 caracteres.");
+            throw new ArgumentException("Escolha de dois a seis participantes com nomes de até 20 caracteres.");
 
         map = GameMaps.Get(options.Scenario);
         seats = options.Seats.Select(seat => seat with { Name = seat.Name.Trim() }).ToArray();
@@ -45,7 +45,8 @@ public sealed class GameEngine
         order = Enumerable.Range(0, seats.Length).ToArray();
         random.Shuffle(order);
         remainingInRound = [.. order];
-        objectives = Objectives.CatalogFor(map.Scenario).ToArray();
+        var catalog = Objectives.CatalogFor(map.Scenario);
+        objectives = seats.Select((_, index) => catalog[index % catalog.Count]).ToArray();
         random.Shuffle(objectives);
         positions = new Position[map.Territories.Length];
         supplied = new bool[positions.Length];
@@ -154,7 +155,7 @@ public sealed class GameEngine
 
         var territory = map.Territories[command.Target].Name;
         var conquered = defenderLosses == target.Troops;
-        var battle = new BattleView(origin.Owner, target.Owner, attackerDice, defenderDice,
+        var battle = new BattleView(origin.Owner, target.Owner, command.Target, attackerDice, defenderDice,
             attackerLosses, defenderLosses, conquered);
         Log(EventKind.Attacked, $"{seats[origin.Owner].Name} atacou {seats[target.Owner].Name} em {territory}.", battle);
         attackedOrigins.Add(command.Origin);
@@ -263,6 +264,15 @@ public sealed class GameEngine
 
     private void DealBalancedTerritories()
     {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            Array.Clear(positions);
+            if (TryDealBalanced()) return;
+        }
+    }
+
+    private bool TryDealBalanced()
+    {
         var pool = map.Territories.Where(territory => territory.Depot).Select(territory => territory.Id).ToArray();
         if (pool.Length < seats.Length)
             pool = map.Territories.Select(territory => territory.Id).ToArray();
@@ -337,6 +347,8 @@ public sealed class GameEngine
             var moved = false;
             foreach (var id in Enumerable.Range(0, owner.Length).OrderBy(_ => random.Next()))
             {
+                if (map.Territories[id].Depot && !Enumerable.Range(0, owner.Length).Any(other =>
+                    other != id && owner[other] == owner[id] && map.Territories[other].Depot)) continue;
                 var source = owner[id];
                 if (counts[source] != maxCount) continue;
                 var targets = map.Territories[id].Neighbors
@@ -357,6 +369,28 @@ public sealed class GameEngine
             }
             if (!moved) break;
         }
+
+        var finalCounts = new int[seats.Length];
+        foreach (var id in owner) finalCounts[id]++;
+        if (!finalCounts.Order().SequenceEqual(quotas.Order())) return false;
+        for (var seat = 0; seat < seats.Length; seat++)
+        {
+            var own = Enumerable.Range(0, owner.Length).Where(id => owner[id] == seat).ToArray();
+            if (!own.Any(id => map.Territories[id].Depot)) return false;
+            var seen = new HashSet<int> { own[0] };
+            var queue = new Queue<int>([own[0]]);
+            while (queue.TryDequeue(out var id))
+                foreach (var neighbor in map.Territories[id].Neighbors)
+                    if (owner[neighbor] == seat && seen.Add(neighbor))
+                        queue.Enqueue(neighbor);
+            if (seen.Count != own.Length) return false;
+        }
+
+        RefreshSupply();
+        var snapshot = View();
+        for (var seat = 0; seat < seats.Length; seat++)
+            if (Objectives.IsComplete(objectives[seat].Kind, snapshot, seat)) return false;
+        return true;
     }
 
     private bool StaysConnected(int[] owner, int source, int removed)

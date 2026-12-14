@@ -21,6 +21,11 @@
                 </div>
             }
         </div>
+        @if (Room.LobbyDeadline is { } lobbyDeadline)
+        {
+            var seconds = Math.Max(0, (int)Math.Ceiling((lobbyDeadline - DateTimeOffset.UtcNow).TotalSeconds));
+            <p class="lobby-countdown" role="timer">A partida começa automaticamente em <strong>@seconds s</strong> — vagas livres viram bots.</p>
+        }
         @if (Error is not null) { <p class="error-message" role="alert">@Error</p> }
         <div class="dialog-actions">
             <button type="button" class="control outline" @onclick="OnLeave">Sair da sala</button>

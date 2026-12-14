@@ -292,3 +292,45 @@
     .city-point.city-hub span, .city-point.selected-city-state.city-hub span { display: none; }
     .close-up .city-point.city-hub span { display: block; }
 }
+
+/* Battle feedback */
+@keyframes battlePulse {
+    0% { box-shadow: 0 0 0 0 currentColor; filter: brightness(1.5); }
+    100% { box-shadow: 0 0 0 26px transparent; filter: brightness(1); }
+}
+.pulse-conquered { color: #9fe6a0 !important; animation: battlePulse 1.4s ease-out 2; }
+.pulse-repelled { color: #f0a8a8 !important; animation: battlePulse 1.4s ease-out 2; }
+.pulse-clash { color: #f0d78c !important; animation: battlePulse 1.4s ease-out 1; }
+.battle-item { border-left: 2px solid #8a6a45; padding-left: 8px; }
+.battle-item .event-icon { animation: battleIcon 1s ease-out 1; }
+@keyframes battleIcon {
+    0%, 100% { transform: scale(1); }
+    40% { transform: scale(1.5) rotate(-8deg); }
+}
+.battle-score { font: 650 10px var(--mono); animation: battlePop .35s ease-out 1; }
+@keyframes battlePop {
+    0% { transform: scale(1.7); opacity: .3; }
+    100% { transform: scale(1); opacity: 1; }
+}
+.lobby-countdown {
+    margin: 0 0 12px; padding: 10px 14px; border: 1px solid #8a6a45; border-radius: 10px;
+    background: #241c12; color: #f0d78c; font-size: 13px; text-align: center;
+}
+.lobby-countdown strong { font: 700 18px var(--mono); color: #fff1d1; }
+
+/* Per-round battle detail */
+.battle-rounds {
+    display: flex; flex-direction: column; gap: 3px; margin-top: 4px;
+    padding: 6px 8px; border-radius: 8px; background: #171f1d; border: 1px solid #2a3630;
+    font: 11px var(--mono); color: var(--muted); line-height: 1.5;
+}
+.battle-rounds strong { color: var(--ink); }
+.battle-rounds .round-win { color: #9fe6a0; }
+.battle-rounds .round-loss { color: #f0a8a8; }
+.battle-rounds .round-draw { color: #e8dcb0; }
+.event-body { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.event-text { white-space: normal; }
+.battle-rounds { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; font: 10px var(--mono); }
+.battle-rounds .round-win { color: #9fe6a0; }
+.battle-rounds .round-loss { color: #f0a8a8; }
+.battle-rounds .round-draw { color: #e8dcb0; }

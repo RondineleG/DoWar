@@ -1,7 +1,7 @@
 <ModalFrame Heading="Nova partida" OnClose="OnClose">
     <form class="setup-form" @onsubmit="Start" @onsubmit:preventDefault>
         <fieldset>
-            <legend>Modo de partida</legend>
+            <legend>Modo de partida · sempre 6 participantes</legend>
             <div class="mode-options">
                 @foreach (var value in Enum.GetValues<Mode>())
                 {
@@ -14,17 +14,11 @@
             </div>
         </fieldset>
         <div class="setup-fields">
-            <label>Participantes
-                <select @bind="seats">
-                    <option value="3">3 participantes</option>
-                    <option value="4">4 participantes</option>
-                </select>
-            </label>
             @if (mode == Mode.Mixed)
             {
                 <label>Jogadores humanos
                     <select @bind="humans">
-                        @for (var count = 2; count < seats; count++)
+                        @for (var count = 2; count < TotalSeats; count++)
                         {
                             <option value="@count">@count</option>
                         }
@@ -41,6 +35,7 @@
                 <select @bind="rounds">
                     <option value="12">12 rodadas</option>
                     <option value="20">20 rodadas</option>
+                    <option value="30">30 rodadas</option>
                     <option value="0">Sem limite</option>
                 </select>
             </label>
@@ -66,24 +61,24 @@
     [Parameter] public EventCallback<GameOptions> OnStart { get; set; }
 
     private enum Mode { Solo, HotSeat, Mixed }
+    private const int TotalSeats = 6;
     private Mode mode;
-    private int seats = 4;
     private int humans = 2;
     private TerritoryDeal deal = TerritoryDeal.Balanced;
     private int rounds = 12;
-    private readonly string[] names = ["", "", "", ""];
-    private static readonly string[] BotNames = ["Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma"];
+    private readonly string[] names = ["", "", "", "", "", ""];
+    private static readonly string[] BotNames = ["Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma", "Legião Amazônica", "Pacto do Litoral"];
 
     private int HumanCount => mode switch
     {
         Mode.Solo => 1,
-        Mode.HotSeat => seats,
-        _ => Math.Min(humans, seats - 1)
+        Mode.HotSeat => TotalSeats,
+        _ => Math.Min(humans, TotalSeats - 1)
     };
 
     private Task Start()
     {
-        var options = Enumerable.Range(0, seats).Select(id => id >= HumanCount
+        var options = Enumerable.Range(0, TotalSeats).Select(id => id >= HumanCount
             ? new SeatOptions(BotNames[id], true)
             : new SeatOptions(string.IsNullOrWhiteSpace(names[id])
                 ? mode == Mode.Solo ? "Você" : $"Jogador {id + 1}" : names[id].Trim(), false)).ToArray();

@@ -57,7 +57,12 @@ else if (game is { } match)
         }
         <div class="game-grid" inert="@match.AwaitingHandoff">
             <div class="primary-column">
-                <MapView @key="match.Map.Scenario" Game="match" Selected="selection" Origin="origin" OnSelect="SelectTerritory" />
+                @{
+                    var hints = MapHints();
+                }
+                <MapView @key="match.Map.Scenario" Game="match" Selected="selection" Origin="origin"
+                    AttackTargets="hints.Attack" MoveTargets="hints.Move" Threatened="hints.Threatened"
+                    OnSelect="SelectTerritory" />
                 <section class="panel activity" aria-labelledby="activity-heading">
                     <div class="panel-heading"><h2 id="activity-heading"><span class="section-icon" aria-hidden="true">≋</span> Registro da partida</h2><span class="muted small">Últimos eventos</span></div>
                     <div class="event-list" role="log" aria-label="Últimos eventos">
@@ -146,10 +151,11 @@ else if (dialog == "help")
 {
     <ModalFrame Heading="Como jogar" OnClose="CloseDialog">
         <div class="help-rules">
-            <p><strong>01 · Reforce</strong> Selecione um território próprio e distribua as tropas do turno. Territórios conectados a @(game?.Map.Scenario == GameScenario.Brazil ? "um polo logístico próprio" : "um depósito próprio") contam para o bônus.</p>
-            <p><strong>02 · Opere</strong> Escolha uma origem e um vizinho. Cada ataque ou movimento usa uma das três ações do turno. Preserve uma tropa de guarda na origem.</p>
-            <p><strong>03 · Ataque</strong> Cada lado rola um dado. O ataque soma as tropas comprometidas, e a defesa soma até três tropas. A defesa vence o empate. Ao eliminar a guarnição, as tropas comprometidas ocupam o território.</p>
-            <p><strong>04 · Encerre</strong> Cumpra sua missão secreta ao fim do turno. A partida também termina quando resta uma facção ou quando a última rodada termina em empate.</p>
+            <p><strong>01 · Reforce</strong> Você recebe 2 tropas por turno, mais 1 a cada 4 territórios abastecidos (bônus máximo de +2). Um território é abastecido quando você controla um @(game?.Map.Scenario == GameScenario.Brazil ? "polo logístico" : "depósito") ou liga o território a um polo próprio por uma rede de territórios seus. Os pontos verdes no mapa marcam os seus territórios abastecidos. Selecione um território próprio e distribua as tropas.</p>
+            <p><strong>02 · Opere</strong> Escolha um território seu como origem: os vizinhos que você pode atacar ficam avermelhados e os que pode receber movimento, esverdeados. Cada ataque ou movimento usa uma das três ações do turno. Preserve uma tropa de guarda na origem.</p>
+            <p><strong>03 · Ataque</strong> Comprometa de 1 a 3 tropas. O ataque rola um dado de 6 faces e soma as tropas comprometidas; a defesa rola outro dado e soma sua guarnição, limitada a 3 tropas. Quem tiver o maior total vence: o ataque tira uma tropa da defesa, e a defesa (ou o empate) tira uma tropa da sua origem. Se a guarnição for eliminada, suas tropas ocupam o território.</p>
+            <p><strong>04 · Defenda</strong> Territórios seus com vizinhos inimigos mostram o selo de alerta no mapa. Reforce a fronteira, faça movimentos para cobrir brechas e use o fim do turno para fechar a posição.</p>
+            <p><strong>05 · Encerre</strong> Cumpra sua missão secreta ao fim do turno. A partida também termina quando resta uma facção ou quando a última rodada termina em empate.</p>
         </div>
         <button type="button" class="control accent" @onclick="CloseDialog">Voltar ao mapa <span aria-hidden="true">→</span></button>
     </ModalFrame>
@@ -268,6 +274,32 @@ else if (dialog == "help")
     }
 
     private void ChangeAmount(int value) => amount = value;
+
+    private (HashSet<int> Attack, HashSet<int> Move, HashSet<int> Threatened) MapHints()
+    {
+        var attack = new HashSet<int>();
+        var move = new HashSet<int>();
+        var threatened = new HashSet<int>();
+        if (game is null) return (attack, move, threatened);
+
+        var active = game.ActiveSeat;
+        foreach (var territory in game.Territories)
+        {
+            if (territory.Owner == active
+                && game.Map.Territories[territory.Id].Neighbors.Any(id => game.Territories[id].Owner != active))
+                threatened.Add(territory.Id);
+        }
+
+        if (game.Phase == TurnPhase.Operations && origin is int source && CanControl
+            && !game.Seats[active].IsBot && game.Territories[source].Owner == active)
+        {
+            foreach (var id in game.Map.Territories[source].Neighbors)
+            {
+                (game.Territories[id].Owner == active ? move : attack).Add(id);
+            }
+        }
+        return (attack, move, threatened);
+    }
 
     private async Task Send(GameCommand command)
     {

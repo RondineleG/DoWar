@@ -31,6 +31,10 @@
                 <span>@(Game.Phase == TurnPhase.Reinforcements ? "Tropas disponíveis" : "Ações restantes")</span>
                 <strong>@(Game.Phase == TurnPhase.Reinforcements ? Game.Reinforcements : Game.ActionsLeft)<small>@(Game.Phase == TurnPhase.Operations ? "/ 3" : null)</small></strong>
             </div>
+            @if (ThreatenedCount > 0)
+            {
+                <p class="threat-line"><span aria-hidden="true">⚠</span> @ThreatenedCount @(ThreatenedCount == 1 ? "território seu faz fronteira" : "territórios seus fazem fronteira") com facções inimigas.</p>
+            }
             @if (Selected is { } selected)
             {
                 var territory = Game.Map.Territories[selected.Id];
@@ -65,7 +69,11 @@
 
             @if (Game.Phase == TurnPhase.Reinforcements)
             {
-                <p class="turn-instruction">Selecione um território próprio para receber os reforços.</p>
+                <div class="supply-summary">
+                    <strong>@Game.Reinforcements</strong> tropas para distribuir · 2 de base + @SupplyBonus de bônus
+                    <br />@SuppliedCount @(SuppliedCount == 1 ? "território abastecido" : "territórios abastecidos") — a cada 4, +1 tropa (máx. +2)
+                </div>
+                <p class="turn-instruction">Selecione um território próprio para receber os reforços. Os pontos verdes no mapa marcam territórios abastecidos.</p>
                 <div class="command-row">
                     @Stepper(Game.Reinforcements, Selected?.Owner == Game.ActiveSeat)
                     <button type="button" class="control accent" disabled="@(Selected?.Owner != Game.ActiveSeat)"
@@ -80,7 +88,7 @@
                 }
                 else if (Origin is int from)
                 {
-                    <p class="turn-instruction">Origem <strong>@Game.Map.Territories[from].Name</strong>. Escolha um vizinho para atacar ou mover tropas.</p>
+                    <p class="turn-instruction">Origem <strong>@Game.Map.Territories[from].Name</strong>. Vizinhos em vermelho podem ser atacados; em verde, receber movimento.</p>
                 }
                 else
                 {
@@ -89,10 +97,22 @@
 
                 @if (CanOperate)
                 {
+                    var committed = Math.Min(Amount, MaxOperation);
+                    var targetName = Game.Map.Territories[Selection!.Value].Name;
                     <div class="command-row">
                         @Stepper(MaxOperation, true)
-                        <button type="button" class="control accent" @onclick="Operate">@(Selected?.Owner == Game.ActiveSeat ? "Mover" : "Atacar") <span aria-hidden="true">→</span></button>
+                        <button type="button" class="control accent" @onclick="Operate">@(Selected?.Owner == Game.ActiveSeat ? $"Mover para {targetName}" : $"Atacar {targetName}") <span aria-hidden="true">→</span></button>
                     </div>
+                    @if (Selected is { } target && target.Owner != Game.ActiveSeat)
+                    {
+                        var guard = Math.Min(3, target.Troops);
+                        <div class="combat-preview">
+                            <span>Você compromete <strong>@committed</strong> @(committed == 1 ? "tropa" : "tropas") → d6 + @committed</span>
+                            <span>@targetName defende com <strong>@guard</strong> → d6 + @guard</span>
+                            <span class="combat-chance">Chance de vitória ≈ @AttackChance(committed, target.Troops)%</span>
+                        </div>
+                        <p class="combat-note">Se vencer, a defesa perde 1 tropa; se a guarnição acabar, você ocupa o território. Em derrota ou empate, sua origem perde 1 tropa.</p>
+                    }
                 }
                 @if (Selected?.Owner == Game.ActiveSeat && Selection != Origin)
                 {
@@ -116,6 +136,11 @@
 
     private SeatView Seat => Game.Seats[Game.ActiveSeat];
     private TerritoryView? Selected => Selection is int id ? Game.Territories[id] : null;
+    private int SuppliedCount => Game.Territories.Count(territory => territory.Supplied && territory.Owner == Game.ActiveSeat);
+    private int SupplyBonus => Math.Min(2, SuppliedCount / 4);
+    private int ThreatenedCount => Game.Territories.Count(territory =>
+        territory.Owner == Game.ActiveSeat
+        && Game.Map.Territories[territory.Id].Neighbors.Any(id => Game.Territories[id].Owner != Game.ActiveSeat));
     private bool CanOperate => Game.ActionsLeft > 0 && Origin is int source && Selection is int target
         && Game.Map.Territories[source].Neighbors.Contains(target) && MaxOperation > 0;
     private int MaxOperation => Origin is int source
@@ -127,6 +152,16 @@
         <output aria-label="Tropas selecionadas">@Math.Min(Amount, max)</output>
         <button type="button" aria-label="Aumentar quantidade" disabled="@(!enabled || Amount >= max)" @onclick="() => OnAmount.InvokeAsync(Amount + 1)">+</button>
     </div>;
+
+    private static int AttackChance(int amount, int defenderTroops)
+    {
+        var guard = Math.Min(3, defenderTroops);
+        var wins = 0;
+        for (var attack = 1; attack <= 6; attack++)
+        for (var defense = 1; defense <= 6; defense++)
+            if (attack + amount > defense + guard) wins++;
+        return (int)Math.Round(wins * 100.0 / 36);
+    }
 
     private Task Reinforce() => OnCommand.InvokeAsync(new GameCommand(CommandKind.Reinforce,
         Target: Selection!.Value, Amount: Math.Min(Amount, Game.Reinforcements)));

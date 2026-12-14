@@ -130,12 +130,21 @@ export function createAtlas(canvas, map, callbacks) {
     canvas.addEventListener('webglcontextlost', contextLost);
 
     return {
-        update(colors, selected, origin) {
+        update(colors, selected, origin, modes = []) {
             territories.forEach(({ mesh, line }, id) => {
-                const color = new Color(colors[id]).lerp(new Color('#293934'), .54);
-                if (id === selected) color.lerp(new Color(colors[id]), .38);
+                const mode = modes[id] ?? 0;
+                const color = new Color(colors[id]).lerp(new Color('#1a2524'), .42);
+                if (id === selected) color.lerp(new Color(colors[id]), .4);
+                if (mode === 1) color.lerp(new Color('#d9604f'), .36);
+                else if (mode === 2) color.lerp(new Color('#63b78f'), .32);
+                else if (mode === 3) color.lerp(new Color('#d9b36a'), .2);
                 mesh.material.color.copy(color);
-                line.material.color.set(id === selected ? '#f9d88d' : id === origin ? '#cdb27b' : '#202823');
+                line.material.color.set(id === selected ? '#f9d88d'
+                    : id === origin ? '#cdb27b'
+                    : mode === 1 ? '#ff9d86'
+                    : mode === 2 ? '#9adbb4'
+                    : mode === 3 ? '#d9b36a'
+                    : '#202823');
                 line.renderOrder = id === selected ? 1 : 0;
             });
             render();

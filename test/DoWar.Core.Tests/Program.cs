@@ -6,6 +6,7 @@ VerifyMap();
 VerifyValidationAndSeed();
 VerifyHandoff();
 VerifyNoCombatDraw();
+VerifyDealOptions();
 var simulated = Simulate(100);
 Console.WriteLine($"Mapa, privacidade, validação, sorteio e empate verificados. {simulated} partidas completas com bots.");
 
@@ -55,9 +56,9 @@ static void VerifyValidationAndSeed()
 {
     foreach (var size in new[] { 3, 4 })
     {
-        var engine = Create(size, 33);
+        var engine = Create(size, 33, TerritoryDeal.Random);
         var initial = engine.View(engine.ActiveSeat);
-        var duplicate = Create(size, 33).View(engine.ActiveSeat);
+        var duplicate = Create(size, 33, TerritoryDeal.Random).View(engine.ActiveSeat);
         Check(initial.Territories.SequenceEqual(duplicate.Territories) && initial.Objective == duplicate.Objective
             && initial.ActiveSeat == duplicate.ActiveSeat, "sorteio repetível");
         var statesPerSeat = initial.Seats.Select(seat => seat.Territories).Order().ToArray();
@@ -113,6 +114,48 @@ static void VerifyNoCombatDraw()
         Check(++turns <= 48, "limite de turnos");
     }
     Check(engine.View() is { Round: 12, Outcome.Reason: FinishReason.Draw } && turns == 48, "empate na rodada 12");
+}
+
+static void VerifyDealOptions()
+{
+    foreach (var size in new[] { 3, 4 })
+    {
+        var engine = new GameEngine(new(
+            Enumerable.Range(1, size).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(),
+            91, Deal: TerritoryDeal.Balanced));
+        var view = engine.View();
+        var counts = view.Seats.Select(seat => seat.Territories).Order().ToArray();
+        Check(counts.SequenceEqual(size == 3 ? new[] { 9, 9, 9 } : new[] { 6, 7, 7, 7 }), "lotes do meio a meio");
+        Check(view.Territories.All(territory => territory.Supplied), "rede abastecida no início equilibrado");
+        foreach (var seat in view.Seats)
+        {
+            var own = view.Territories.Where(territory => territory.Owner == seat.Id).Select(territory => territory.Id).ToHashSet();
+            Check(Reach(view.Map, own.First(), own.Contains).SetEquals(own), "quinhão inicial contíguo");
+            Check(view.Territories.Any(territory => territory.Owner == seat.Id && view.Map.Territories[territory.Id].Depot),
+                "polo logístico inicial");
+        }
+        var repeat = new GameEngine(new(
+            Enumerable.Range(1, size).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(),
+            91, Deal: TerritoryDeal.Balanced)).View();
+        Check(view.Territories.SequenceEqual(repeat.Territories), "distribuição equilibrada repetível");
+    }
+
+    var endless = new GameEngine(new(
+        Enumerable.Range(1, 3).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(), 5, MaxRounds: 0));
+    Check(endless.View().MaxRounds == 0, "rodadas sem limite");
+
+    var shortGame = new GameEngine(new(
+        Enumerable.Range(1, 3).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(), 5, MaxRounds: 4));
+    var steps = 0;
+    while (!shortGame.IsFinished)
+    {
+        var game = shortGame.View();
+        var owned = game.Territories.First(territory => territory.Owner == game.ActiveSeat).Id;
+        Check(shortGame.Apply(game.ActiveSeat, new(CommandKind.Reinforce, Target: owned, Amount: game.Reinforcements)).Accepted, "reforço");
+        Check(shortGame.Apply(game.ActiveSeat, new(CommandKind.EndTurn)).Accepted, "passagem");
+        Check(++steps <= 40, "limite de passadas");
+    }
+    Check(shortGame.View() is { Round: 4, Outcome.Reason: FinishReason.Draw }, "empate no limite escolhido");
 }
 
 static int Simulate(int count)
@@ -174,8 +217,8 @@ static int Simulate(int count)
     return count;
 }
 
-static GameEngine Create(int seats, int seed) => new(new(
-    Enumerable.Range(1, seats).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(), seed));
+static GameEngine Create(int seats, int seed, TerritoryDeal deal = TerritoryDeal.Balanced) => new(new(
+    Enumerable.Range(1, seats).Select(id => new SeatOptions($"Bot {id}", true)).ToArray(), seed, Deal: deal));
 
 static HashSet<int> Reach(MapDefinition map, int start, Func<int, bool> allowed)
 {

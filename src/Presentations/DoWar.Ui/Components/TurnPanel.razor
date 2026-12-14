@@ -33,7 +33,7 @@
             </div>
             @if (ThreatenedCount > 0)
             {
-                <p class="threat-line"><span aria-hidden="true">⚠</span> @ThreatenedCount @(ThreatenedCount == 1 ? "território seu faz fronteira" : "territórios seus fazem fronteira") com facções inimigas.</p>
+                <p class="threat-line"><span aria-hidden="true">⚠</span> @ThreatenedCount @(ThreatenedCount == 1 ? "território seu faz fronteira" : "territórios seus fazem fronteira") — ameçados por <strong>@ThreatenedBy</strong>.</p>
             }
             @if (Selected is { } selected)
             {
@@ -141,6 +141,13 @@
     private int ThreatenedCount => Game.Territories.Count(territory =>
         territory.Owner == Game.ActiveSeat
         && Game.Map.Territories[territory.Id].Neighbors.Any(id => Game.Territories[id].Owner != Game.ActiveSeat));
+    private string ThreatenedBy => string.Join(", ", Game.Territories
+        .Where(territory => territory.Owner == Game.ActiveSeat)
+        .SelectMany(territory => Game.Map.Territories[territory.Id].Neighbors)
+        .Select(id => Game.Territories[id].Owner)
+        .Where(owner => owner != Game.ActiveSeat)
+        .Distinct()
+        .Select(owner => Game.Seats[owner].Name));
     private bool CanOperate => Game.ActionsLeft > 0 && Origin is int source && Selection is int target
         && Game.Map.Territories[source].Neighbors.Contains(target) && MaxOperation > 0;
     private int MaxOperation => Origin is int source

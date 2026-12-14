@@ -11,6 +11,8 @@ public sealed class GameEngine
     private readonly ObjectiveView[] objectives;
     private readonly int[] order;
     private readonly Random random;
+    private readonly int maxRounds;
+    private readonly TerritoryDeal deal;
     private readonly Position[] positions;
     private readonly bool[] supplied;
     private readonly HashSet<int> remainingInRound;
@@ -36,6 +38,8 @@ public sealed class GameEngine
         map = GameMaps.Get(options.Scenario);
         seats = options.Seats.Select(seat => seat with { Name = seat.Name.Trim() }).ToArray();
         random = new Random(options.Seed);
+        maxRounds = options.MaxRounds < 0 ? MaxRounds : options.MaxRounds;
+        deal = options.Deal;
         order = Enumerable.Range(0, seats.Length).ToArray();
         random.Shuffle(order);
         remainingInRound = [.. order];
@@ -63,7 +67,7 @@ public sealed class GameEngine
             ? objectives[id]
             : null;
 
-        return new(map, territories, seatViews, ActiveSeat, round, MaxRounds, phase,
+        return new(map, territories, seatViews, ActiveSeat, round, maxRounds, phase,
             reinforcements, actionsLeft, awaitingHandoff, objective, events.TakeLast(36).ToArray(), outcome);
     }
 
@@ -175,7 +179,7 @@ public sealed class GameEngine
         remainingInRound.Remove(ActiveSeat);
         if (remainingInRound.Count == 0)
         {
-            if (round == MaxRounds)
+            if (maxRounds > 0 && round == maxRounds)
             {
                 Finish(FinishReason.Draw);
                 return;
@@ -212,6 +216,12 @@ public sealed class GameEngine
 
     private void DealTerritories()
     {
+        if (deal == TerritoryDeal.Balanced)
+        {
+            DealBalancedTerritories();
+            return;
+        }
+
         var dealOrder = order.ToArray();
         random.Shuffle(dealOrder);
         var depots = map.Territories.Where(territory => territory.Depot).Select(territory => territory.Id).ToArray();
@@ -236,6 +246,150 @@ public sealed class GameEngine
             for (var i = dealt[owner]; i < territoryCount; i++)
                 positions[land[nextLand++]] = new(owner, 2);
         }
+    }
+
+    private void DealBalancedTerritories()
+    {
+        var pool = map.Territories.Where(territory => territory.Depot).Select(territory => territory.Id).ToArray();
+        if (pool.Length < seats.Length)
+            pool = map.Territories.Select(territory => territory.Id).ToArray();
+        var seeds = FarthestTerritories(pool, seats.Length);
+        var dealOrder = order.ToArray();
+
+        var owner = Enumerable.Repeat(-1, positions.Length).ToArray();
+        var counts = new int[seats.Length];
+        var quotas = new int[seats.Length];
+        var quota = positions.Length / seats.Length;
+        var extra = positions.Length % seats.Length;
+        for (var i = 0; i < dealOrder.Length; i++)
+            quotas[dealOrder[i]] = quota + (i < extra ? 1 : 0);
+
+        var frontiers = Enumerable.Range(0, seats.Length).Select(_ => new List<int>()).ToArray();
+        for (var i = 0; i < seeds.Length; i++)
+        {
+            var seat = dealOrder[i];
+            owner[seeds[i]] = seat;
+            positions[seeds[i]] = new(seat, 2);
+            counts[seat]++;
+            foreach (var neighbor in map.Territories[seeds[i]].Neighbors)
+                if (owner[neighbor] < 0) frontiers[seat].Add(neighbor);
+        }
+
+        var remaining = positions.Length - seeds.Length;
+        while (remaining > 0)
+        {
+            var progressed = false;
+            foreach (var seat in dealOrder)
+            {
+                if (remaining == 0 || counts[seat] >= quotas[seat]) continue;
+                var id = TakeFrontier(frontiers[seat], owner);
+                if (id < 0) continue;
+                owner[id] = seat;
+                positions[id] = new(seat, 2);
+                counts[seat]++;
+                remaining--;
+                progressed = true;
+                foreach (var neighbor in map.Territories[id].Neighbors)
+                    if (owner[neighbor] < 0) frontiers[seat].Add(neighbor);
+            }
+            if (!progressed) break;
+        }
+
+        while (remaining > 0)
+        {
+            var id = Enumerable.Range(0, owner.Length)
+                .Where(candidate => owner[candidate] < 0
+                    && map.Territories[candidate].Neighbors.Any(neighbor => owner[neighbor] >= 0))
+                .OrderByDescending(candidate => map.Territories[candidate].Neighbors.Count(neighbor => owner[neighbor] >= 0))
+                .ThenBy(_ => random.Next())
+                .First();
+            var seat = map.Territories[id].Neighbors
+                .Where(neighbor => owner[neighbor] >= 0)
+                .Select(neighbor => owner[neighbor])
+                .GroupBy(candidate => candidate)
+                .OrderBy(group => counts[group.Key])
+                .ThenBy(_ => random.Next())
+                .First().Key;
+            owner[id] = seat;
+            positions[id] = new(seat, 2);
+            counts[seat]++;
+            remaining--;
+        }
+
+        for (var guard = 0; guard < positions.Length * 4; guard++)
+        {
+            var minCount = counts.Min();
+            var maxCount = counts.Max();
+            if (maxCount - minCount <= 1) break;
+            var moved = false;
+            foreach (var id in Enumerable.Range(0, owner.Length).OrderBy(_ => random.Next()))
+            {
+                var source = owner[id];
+                if (counts[source] != maxCount) continue;
+                var targets = map.Territories[id].Neighbors
+                    .Select(neighbor => owner[neighbor])
+                    .Where(candidate => candidate >= 0 && candidate != source)
+                    .Distinct()
+                    .Where(candidate => counts[candidate] < counts[source])
+                    .OrderBy(candidate => counts[candidate])
+                    .ToArray();
+                if (targets.Length == 0 || !StaysConnected(owner, source, id)) continue;
+                var destination = targets[0];
+                owner[id] = destination;
+                positions[id] = new(destination, 2);
+                counts[source]--;
+                counts[destination]++;
+                moved = true;
+                break;
+            }
+            if (!moved) break;
+        }
+    }
+
+    private bool StaysConnected(int[] owner, int source, int removed)
+    {
+        var remaining = Enumerable.Range(0, owner.Length)
+            .Where(id => owner[id] == source && id != removed).ToArray();
+        if (remaining.Length <= 1) return true;
+        var seen = new HashSet<int> { remaining[0] };
+        var queue = new Queue<int>([remaining[0]]);
+        while (queue.TryDequeue(out var id))
+            foreach (var neighbor in map.Territories[id].Neighbors)
+                if (owner[neighbor] == source && neighbor != removed && seen.Add(neighbor))
+                    queue.Enqueue(neighbor);
+        return seen.Count == remaining.Length;
+    }
+
+    private int[] FarthestTerritories(int[] pool, int count)
+    {
+        var seeds = new List<int> { pool[random.Next(pool.Length)] };
+        while (seeds.Count < count)
+        {
+            var next = pool.Where(id => !seeds.Contains(id))
+                .OrderByDescending(id => seeds.Min(other =>
+                    DistanceSquared(map.Territories[id].Center, map.Territories[other].Center)))
+                .First();
+            seeds.Add(next);
+        }
+        return seeds.ToArray();
+    }
+
+    private static int TakeFrontier(List<int> frontier, int[] owner)
+    {
+        while (frontier.Count > 0)
+        {
+            var id = frontier[^1];
+            frontier.RemoveAt(frontier.Count - 1);
+            if (owner[id] < 0) return id;
+        }
+        return -1;
+    }
+
+    private static double DistanceSquared(MapPoint a, MapPoint b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return dx * dx + dy * dy;
     }
 
     private void RefreshSupply()

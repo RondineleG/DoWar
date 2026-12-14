@@ -138,6 +138,7 @@ export function createAtlas(canvas, map, callbacks) {
                 if (mode === 1) color.lerp(new Color('#d9604f'), .36);
                 else if (mode === 2) color.lerp(new Color('#63b78f'), .32);
                 else if (mode === 3) color.lerp(new Color('#d9b36a'), .2);
+                else if (mode === 4) color.lerp(new Color('#39443f'), .68);
                 mesh.material.color.copy(color);
                 line.material.color.set(id === selected ? '#f9d88d'
                     : id === origin ? '#cdb27b'

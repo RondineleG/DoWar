@@ -6,6 +6,7 @@ public enum EventKind { TurnStarted, Reinforced, Moved, Attacked, Conquered, Eli
 public enum FinishReason { Objective, LastPlayer, Draw }
 public enum GameScenario { Orla, Brazil }
 public enum ObjectiveKind { ConnectedExpansion, RegionalControl, DepotNetwork, DistributedPresence }
+public enum TerritoryDeal { Random, Balanced }
 
 public record MapPoint(double X, double Y);
 public record MapPolygon(MapPoint[] Boundary, MapPoint[][]? Holes = null);
@@ -18,7 +19,8 @@ public record MapDefinition(string Name, int Width, int Height, RegionDefinition
     TerritoryDefinition[] Territories, GameScenario Scenario = GameScenario.Orla, int? PopulationYear = null);
 
 public record SeatOptions(string Name, bool IsBot);
-public record GameOptions(IReadOnlyList<SeatOptions> Seats, int Seed, GameScenario Scenario = GameScenario.Brazil);
+public record GameOptions(IReadOnlyList<SeatOptions> Seats, int Seed, GameScenario Scenario = GameScenario.Brazil,
+    int MaxRounds = 12, TerritoryDeal Deal = TerritoryDeal.Balanced);
 public record GameCommand(CommandKind Kind, int Origin = 0, int Target = 0, int Amount = 0);
 public record CommandResult(bool Accepted, string? Error = null);
 public record TerritoryView(int Id, int Owner, int Troops, bool Supplied);

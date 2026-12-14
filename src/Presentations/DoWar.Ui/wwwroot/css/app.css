@@ -63,6 +63,10 @@
 .land-cell.attack-target { --overlay: linear-gradient(color-mix(in srgb, #e0654f 30%, transparent), color-mix(in srgb, #e0654f 30%, transparent)); }
 .land-cell.move-target { --overlay: linear-gradient(color-mix(in srgb, #63b78f 26%, transparent), color-mix(in srgb, #63b78f 26%, transparent)); }
 .land-cell.threatened { --overlay: linear-gradient(color-mix(in srgb, #d9b36a 18%, transparent), color-mix(in srgb, #d9b36a 18%, transparent)); }
+.land-cell.dimmed, .spotlight-on .map-marker.dimmed .troop-pin, .spotlight-on .territory-list-item.dimmed { filter: saturate(.2) brightness(.72); }
+.spotlight-on .map-marker.dimmed .troop-pin { opacity: .55; }
+.spotlight-on .territory-list-item.dimmed { opacity: .55; }
+.spotlight-on .land-cell.own { filter: saturate(1.12) brightness(1.06); }
 .map-route { position: absolute; left: var(--x); top: var(--y); width: var(--length); border-top: 2px dashed #e1c999a0; transform: rotate(var(--angle)); transform-origin: left; box-shadow: 0 1px #13232555; }
 .region-name { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; color: #d7d1b8; text-shadow: 0 1px #161f20; font: 600 clamp(7px, 1vw, 13px) var(--display); font-variant: small-caps; letter-spacing: .15em; }
 .map-marker { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -54%); display: grid; justify-items: center; width: max-content; max-width: 115px; min-width: 32px; min-height: 28px; padding: 1px 3px; border: 0; border-radius: 5px; background: transparent; pointer-events: auto; color: #f5eedb; }
@@ -161,7 +165,8 @@
 .faction-name strong, .faction-name small { display: block; }
 .faction-name strong { font-size: 12px; }
 .faction-name small { color: var(--muted); font-size: 10px; }
-.faction-count { margin-left: auto; color: var(--faction); font: 16px var(--mono); }
+.faction-troops { margin-left: auto; color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+.faction-count { color: var(--faction); font: 16px var(--mono); }
 
 .activity .panel-heading { min-height: 45px; }
 .event-list { padding: 4px 14px 7px; }
@@ -172,6 +177,8 @@
 .event-icon.conquered { color: var(--positive); }
 .event-round { margin-left: auto; color: #99a6a6; font: 10px var(--mono); }
 .battle-score { color: var(--accent-light); white-space: nowrap; font: 11px var(--mono); }
+.battle-score.won { color: var(--positive); }
+.battle-score.lost { color: var(--danger); }
 
 .loading { min-height: 100vh; display: grid; align-content: center; justify-items: center; gap: 8px; color: var(--muted); }
 .loading strong { color: var(--text); font: bold 29px var(--display); }

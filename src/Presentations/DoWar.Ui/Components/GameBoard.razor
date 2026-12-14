@@ -42,9 +42,9 @@ else if (game is { } match)
                     <p class="scenario-note">26 estados e Distrito Federal <span aria-hidden="true">·</span> 5 regiões</p>
                 }
             </div>
-            <div class="round-indicator" aria-label="@($"Rodada {match.Round} de {match.MaxRounds}")">
+            <div class="round-indicator" aria-label="@(match.MaxRounds == 0 ? $"Rodada {match.Round}, sem limite de rodadas" : $"Rodada {match.Round} de {match.MaxRounds}")">
                 <span>RODADA</span>
-                <strong>@match.Round.ToString("00")</strong><small>/ @match.MaxRounds</small>
+                <strong>@match.Round.ToString("00")</strong><small>/ @(match.MaxRounds == 0 ? "∞" : match.MaxRounds)</small>
             </div>
         </div>
 
@@ -73,7 +73,8 @@ else if (game is { } match)
                                 <span>@entry.Message</span>
                                 @if (entry.Battle is { } battle)
                                 {
-                                    <span class="battle-score" title="Ataque × defesa">@(battle.AttackerRoll + battle.AttackerBonus) × @(battle.DefenderRoll + battle.DefenderBonus)</span>
+                                    <span class="battle-score @(battle.AttackerWon ? "won" : "lost")"
+                                        title="@(battle.AttackerWon ? "O ataque venceu a rolagem" : "A defesa resistiu")">@(battle.AttackerRoll + battle.AttackerBonus) × @(battle.DefenderRoll + battle.DefenderBonus)</span>
                                 }
                                 <span class="event-round">R@entry.Round.ToString("00")</span>
                             </div>
@@ -100,6 +101,7 @@ else if (game is { } match)
                         <div class="faction-row @(seat.Id == match.ActiveSeat && match.Outcome is null ? "active-seat" : null)" style="--faction:@GamePalette.Color(seat.Id)">
                             <span class="faction-emblem" aria-hidden="true">@GamePalette.Shape(seat.Id)</span>
                             <span class="faction-name"><strong>@seat.Name</strong><small>@(seat.Eliminated ? "Eliminado" : seat.IsBot ? "Bot" : "Jogador local")</small></span>
+                            <span class="faction-troops" title="Total de tropas">@seat.Troops</span>
                             <span class="faction-count" title="Territórios controlados" aria-label="@($"{seat.Territories} territórios")">@seat.Territories.ToString("00")</span>
                         </div>
                     }

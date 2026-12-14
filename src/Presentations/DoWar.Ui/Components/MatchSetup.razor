@@ -31,6 +31,19 @@
                     </select>
                 </label>
             }
+            <label>Territórios
+                <select @bind="deal">
+                    <option value="@TerritoryDeal.Balanced">Equilibrado — meio a meio</option>
+                    <option value="@TerritoryDeal.Random">Sorteio</option>
+                </select>
+            </label>
+            <label>Rodadas
+                <select @bind="rounds">
+                    <option value="12">12 rodadas</option>
+                    <option value="20">20 rodadas</option>
+                    <option value="0">Sem limite</option>
+                </select>
+            </label>
         </div>
         <div class="setup-fields player-inputs">
             @for (var i = 0; i < HumanCount; i++)
@@ -56,6 +69,8 @@
     private Mode mode;
     private int seats = 4;
     private int humans = 2;
+    private TerritoryDeal deal = TerritoryDeal.Balanced;
+    private int rounds = 12;
     private readonly string[] names = ["", "", "", ""];
     private static readonly string[] BotNames = ["Companhia de Ferro", "Casa da Maré", "Vanguarda Rubra", "Círculo da Bruma"];
 
@@ -72,6 +87,6 @@
             ? new SeatOptions(BotNames[id], true)
             : new SeatOptions(string.IsNullOrWhiteSpace(names[id])
                 ? mode == Mode.Solo ? "Você" : $"Jogador {id + 1}" : names[id].Trim(), false)).ToArray();
-        return OnStart.InvokeAsync(new(options, Random.Shared.Next()));
+        return OnStart.InvokeAsync(new(options, Random.Shared.Next(), Deal: deal, MaxRounds: rounds));
     }
 }

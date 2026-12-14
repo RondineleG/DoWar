@@ -138,6 +138,7 @@
 .stepper output { min-width: 17px; color: var(--accent-light); text-align: center; font: 12px var(--mono); }
 .end-turn { width: 100%; margin-top: 8px; justify-content: space-between; }
 .threat-line { display: flex; gap: 7px; align-items: center; margin: 9px 0 0; padding: 7px 9px; border: 1px solid #6b5330; border-radius: 6px; background: #2a2114; color: #e8c98f; font-size: 11px; }
+.battle-line { display: flex; gap: 7px; align-items: center; margin: 7px 0 0; padding: 7px 9px; border: 1px solid #54424f; border-radius: 6px; background: #241a22; color: #d8a7b8; font-size: 11px; }
 .supply-summary { margin: 8px 0 2px; padding: 8px 10px; border: 1px solid #2f4636; border-radius: 7px; background: #1a2620; color: var(--muted); font-size: 11px; }
 .supply-summary strong { color: var(--positive); }
 .combat-preview { display: grid; gap: 4px; margin: 9px 0 4px; padding: 9px 10px; border: 1px solid #4a3f2c; border-radius: 7px; background: #242015; color: var(--muted); font-size: 11px; }

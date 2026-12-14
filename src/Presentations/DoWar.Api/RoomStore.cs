@@ -11,7 +11,7 @@ public sealed class RoomStore
 {
     private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private const int PreviousRuleVersion = 1;
-    private const int RuleVersion = 2;
+    private const int RuleVersion = 3;
     private static readonly TimeSpan TurnDuration = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan PresenceWindow = TimeSpan.FromSeconds(22);
     private static readonly TimeSpan Reservation = TimeSpan.FromMinutes(2);
@@ -29,7 +29,7 @@ public sealed class RoomStore
             try
             {
                 var record = JsonSerializer.Deserialize<StoredRoom>(File.ReadAllText(file), JsonOptions);
-                if (record is null || record.RuleVersion is not (PreviousRuleVersion or RuleVersion)) continue;
+                if (record is null || record.RuleVersion is < PreviousRuleVersion or > RuleVersion) continue;
                 var runtime = new RoomRuntime(record, Replay(record));
                 rooms[record.Code] = runtime;
             }
@@ -51,7 +51,7 @@ public sealed class RoomStore
 
             var token = NewToken();
             var record = new StoredRoom(code, request.Capacity, RuleVersion, [new(name, TokenHash(token))],
-                null, [], 1, null, 0, false);
+                null, [], 1, null, 0, false, null, null);
             Save(record);
             var room = new RoomRuntime(record, null);
             room.LastSeen[0] = DateTimeOffset.UtcNow;
@@ -110,6 +110,9 @@ public sealed class RoomStore
                 Seed = RandomNumberGenerator.GetInt32(int.MaxValue),
                 Members = members.ToArray(),
                 Deadline = DateTimeOffset.UtcNow + TurnDuration,
+                RuleVersion = RuleVersion,
+                Deal = TerritoryDeal.Balanced,
+                MaxRounds = 12,
                 Version = room.State.Version + 1
             };
             Commit(room, start, Replay(start));
@@ -222,8 +225,9 @@ public sealed class RoomStore
     {
         if (room.Seed is not int seed) return null;
         var seats = room.Members.Select(member => new SeatOptions(member.Name, member.TokenHash is null)).ToArray();
-        var scenario = room.RuleVersion == PreviousRuleVersion ? GameScenario.Orla : GameScenario.Brazil;
-        var engine = new GameEngine(new(seats, seed, scenario));
+        var scenario = room.RuleVersion == 1 ? GameScenario.Orla : GameScenario.Brazil;
+        var engine = new GameEngine(new(seats, seed, scenario,
+            MaxRounds: room.MaxRounds ?? 12, Deal: room.Deal ?? TerritoryDeal.Balanced));
         foreach (var command in room.Commands)
             if (!engine.Apply(command.Seat, command.Command).Accepted)
                 throw new InvalidOperationException("A sequência gravada contém uma jogada inválida.");
@@ -279,7 +283,8 @@ public sealed class RoomStore
     private sealed record StoredMember(string Name, string? TokenHash);
     private sealed record StoredCommand(int Seat, Guid? Id, GameCommand Command);
     private sealed record StoredRoom(string Code, int Capacity, int RuleVersion, StoredMember[] Members,
-        int? Seed, StoredCommand[] Commands, long Version, DateTimeOffset? Deadline, int Replaced, bool BotTurn);
+        int? Seed, StoredCommand[] Commands, long Version, DateTimeOffset? Deadline, int Replaced, bool BotTurn,
+        TerritoryDeal? Deal = null, int? MaxRounds = null);
     private sealed class RoomRuntime(StoredRoom state, GameEngine? engine)
     {
         public StoredRoom State { get; set; } = state;

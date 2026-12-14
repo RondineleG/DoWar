@@ -20,7 +20,8 @@ public static class BotStrategy
 
         GameCommand? bestAttack = null;
         var bestScore = double.NegativeInfinity;
-        foreach (var origin in owned.Where(territory => territory.Troops > 1))
+        foreach (var origin in owned.Where(territory => territory.Troops > 1
+            && !game.MovedTargets.Contains(territory.Id)))
         {
             var committed = Math.Min(3, origin.Troops - 1);
             foreach (var targetId in map[origin.Id].Neighbors)
@@ -34,8 +35,8 @@ public static class BotStrategy
                 if (game.Objective?.Kind is ObjectiveKind.RegionalControl or ObjectiveKind.DistributedPresence)
                     interest += owned.Count(territory => map[territory.Id].Region == targetDefinition.Region) / 2;
 
-                var score = 2 * (committed - Math.Min(3, target.Troops))
-                    + interest + (target.Troops == 1 ? 5 : 0) + Math.Min(4, origin.Troops) * .25;
+                var score = 2 * (committed - Math.Min(2, target.Troops))
+                    + interest + (target.Troops <= 2 ? 5 : 0) + Math.Min(4, origin.Troops) * .25;
                 if (score <= bestScore) continue;
 
                 bestScore = score;
@@ -45,7 +46,8 @@ public static class BotStrategy
         if (bestAttack is not null && bestScore >= -1)
             return bestAttack;
 
-        foreach (var origin in owned.Where(territory => territory.Troops >= 3))
+        foreach (var origin in owned.Where(territory => territory.Troops >= 3
+            && !game.AttackedOrigins.Contains(territory.Id)))
         {
             if (map[origin.Id].Neighbors.Any(id => game.Territories[id].Owner != seat)) continue;
             foreach (var neighbor in map[origin.Id].Neighbors)

@@ -35,6 +35,10 @@
             {
                 <p class="threat-line"><span aria-hidden="true">⚠</span> @ThreatenedCount @(ThreatenedCount == 1 ? "território seu faz fronteira" : "territórios seus fazem fronteira") — ameçados por <strong>@ThreatenedBy</strong>.</p>
             }
+            @if (BattleSummary is { } battleSummary)
+            {
+                <p class="battle-line"><span aria-hidden="true">⚔</span> @battleSummary</p>
+            }
             @if (Selected is { } selected)
             {
                 var territory = Game.Map.Territories[selected.Id];
@@ -105,13 +109,13 @@
                     </div>
                     @if (Selected is { } target && target.Owner != Game.ActiveSeat)
                     {
-                        var guard = Math.Min(3, target.Troops);
+                        var guardDice = Math.Min(2, target.Troops);
+                        var odds = BattleOdds(committed, guardDice, target.Troops);
                         <div class="combat-preview">
-                            <span>Você compromete <strong>@committed</strong> @(committed == 1 ? "tropa" : "tropas") → d6 + @committed</span>
-                            <span>@targetName defende com <strong>@guard</strong> → d6 + @guard</span>
-                            <span class="combat-chance">Chance de vitória ≈ @AttackChance(committed, target.Troops)%</span>
+                            <span>Você rola <strong>@committed</strong> dados × @targetName rola <strong>@guardDice</strong></span>
+                            <span class="combat-chance">Conquista ≈ @odds.Conquer.ToString("0")% · baixas médias @odds.AttackLoss.ToString("0.0") × @odds.DefenseLoss.ToString("0.0")</span>
                         </div>
-                        <p class="combat-note">Se vencer, a defesa perde 1 tropa; se a guarnição acabar, você ocupa o território. Em derrota ou empate, sua origem perde 1 tropa.</p>
+                        <p class="combat-note">Cada dado de ataque maior que o da defesa elimina 1 tropa; empate favorece a defesa. Um confronto derruba no máximo 2 da guarnição — repita o ataque para reduzir alvos maiores.</p>
                     }
                 }
                 @if (Selected?.Owner == Game.ActiveSeat && Selection != Origin)
@@ -148,6 +152,24 @@
         .Where(owner => owner != Game.ActiveSeat)
         .Distinct()
         .Select(owner => Game.Seats[owner].Name));
+    private string? BattleSummary
+    {
+        get
+        {
+            var mine = Game.Events.Where(entry => entry.Battle is { } battle
+                && (battle.Attacker == Game.ActiveSeat || battle.Defender == Game.ActiveSeat)).ToArray();
+            if (mine.Length == 0) return null;
+            var suffered = mine.Where(entry => entry.Battle!.Defender == Game.ActiveSeat)
+                .GroupBy(entry => entry.Battle!.Attacker)
+                .Select(group => $"{Game.Seats[group.Key].Name} ×{group.Count()}");
+            var dealt = mine.Count(entry => entry.Battle!.Attacker == Game.ActiveSeat);
+            var parts = new List<string>();
+            if (suffered.Any()) parts.Add($"Contra você: {string.Join(", ", suffered)}");
+            if (dealt > 0) parts.Add($"Seus ataques: {dealt}");
+            return string.Join(" · ", parts);
+        }
+    }
+
     private bool CanOperate => Game.ActionsLeft > 0 && Origin is int source && Selection is int target
         && Game.Map.Territories[source].Neighbors.Contains(target) && MaxOperation > 0;
     private int MaxOperation => Origin is int source
@@ -160,14 +182,61 @@
         <button type="button" aria-label="Aumentar quantidade" disabled="@(!enabled || Amount >= max)" @onclick="() => OnAmount.InvokeAsync(Amount + 1)">+</button>
     </div>;
 
-    private static int AttackChance(int amount, int defenderTroops)
+    private readonly record struct CombatOdds(double Conquer, double AttackLoss, double DefenseLoss);
+
+    private static readonly Dictionary<(int Attack, int Defense, int Troops), CombatOdds> OddsCache = new();
+
+    private static CombatOdds BattleOdds(int attackerDice, int defenderDice, int defenderTroops)
     {
-        var guard = Math.Min(3, defenderTroops);
-        var wins = 0;
-        for (var attack = 1; attack <= 6; attack++)
-        for (var defense = 1; defense <= 6; defense++)
-            if (attack + amount > defense + guard) wins++;
-        return (int)Math.Round(wins * 100.0 / 36);
+        var key = (attackerDice, defenderDice, defenderTroops);
+        if (OddsCache.TryGetValue(key, out var cached)) return cached;
+        var attacks = DiceCombos(attackerDice);
+        var defenses = DiceCombos(defenderDice);
+        var total = 0;
+        var conquers = 0;
+        var attackLoss = 0.0;
+        var defenseLoss = 0.0;
+        foreach (var attack in attacks)
+        foreach (var defense in defenses)
+        {
+            var pairs = Math.Min(attack.Length, defense.Length);
+            var aLoss = 0;
+            var dLoss = 0;
+            for (var i = 0; i < pairs; i++)
+                if (attack[i] > defense[i]) dLoss++;
+                else aLoss++;
+            total++;
+            attackLoss += aLoss;
+            defenseLoss += dLoss;
+            if (dLoss == defenderTroops) conquers++;
+        }
+        var odds = new CombatOdds(conquers * 100.0 / total, attackLoss / total, defenseLoss / total);
+        OddsCache[key] = odds;
+        return odds;
+    }
+
+    private static int[][] DiceCombos(int count)
+    {
+        var combos = new List<int[]>();
+        var current = new int[count];
+        void Walk(int index)
+        {
+            if (index == count)
+            {
+                var sorted = (int[])current.Clone();
+                Array.Sort(sorted);
+                Array.Reverse(sorted);
+                combos.Add(sorted);
+                return;
+            }
+            for (var face = 1; face <= 6; face++)
+            {
+                current[index] = face;
+                Walk(index + 1);
+            }
+        }
+        Walk(0);
+        return combos.ToArray();
     }
 
     private Task Reinforce() => OnCommand.InvokeAsync(new GameCommand(CommandKind.Reinforce,

@@ -16,6 +16,8 @@ public sealed class GameEngine
     private readonly Position[] positions;
     private readonly bool[] supplied;
     private readonly HashSet<int> remainingInRound;
+    private readonly HashSet<int> attackedOrigins = [];
+    private readonly HashSet<int> movedTargets = [];
     private readonly List<GameEvent> events = [];
     private int activeIndex;
     private int round = 1;
@@ -68,7 +70,8 @@ public sealed class GameEngine
             : null;
 
         return new(map, territories, seatViews, ActiveSeat, round, maxRounds, phase,
-            reinforcements, actionsLeft, awaitingHandoff, objective, events.TakeLast(36).ToArray(), outcome);
+            reinforcements, actionsLeft, attackedOrigins.Order().ToArray(), movedTargets.Order().ToArray(),
+            awaitingHandoff, objective, events.TakeLast(36).ToArray(), outcome);
     }
 
     public CommandResult Apply(int seat, GameCommand command)
@@ -97,8 +100,11 @@ public sealed class GameEngine
 
         if (command.Kind == CommandKind.Move && target.Owner == seat)
         {
+            if (attackedOrigins.Contains(command.Origin))
+                return Reject("Tropas que atacaram não podem se mover neste turno.");
             positions[command.Origin] = origin with { Troops = origin.Troops - command.Amount };
             positions[command.Target] = target with { Troops = target.Troops + command.Amount };
+            movedTargets.Add(command.Target);
             actionsLeft--;
             Log(EventKind.Moved, $"{seats[seat].Name} moveu {Troops(command.Amount)} para {map.Territories[command.Target].Name}.");
             return new(true);
@@ -106,6 +112,8 @@ public sealed class GameEngine
 
         if (command.Kind == CommandKind.Attack && target.Owner != seat && command.Amount <= 3)
         {
+            if (movedTargets.Contains(command.Origin))
+                return Reject("Tropas recém-movidas não podem atacar neste turno.");
             actionsLeft--;
             Attack(command, origin, target);
             return new(true);
@@ -133,32 +141,35 @@ public sealed class GameEngine
 
     private void Attack(GameCommand command, Position origin, Position target)
     {
-        var attack = random.Next(1, 7);
-        var defense = random.Next(1, 7);
-        var defenseBonus = Math.Min(3, target.Troops);
-        var wins = attack + command.Amount > defense + defenseBonus;
-        var battle = new BattleView(attack, defense, command.Amount, defenseBonus, wins);
-        var territory = map.Territories[command.Target].Name;
-        Log(EventKind.Attacked, wins
-            ? $"{seats[origin.Owner].Name} venceu a rolagem em {territory}. A defesa perdeu uma tropa."
-            : $"{seats[target.Owner].Name} defendeu {territory}. O ataque perdeu uma tropa.", battle);
-
-        if (!wins)
+        var attackerDice = Roll(command.Amount);
+        var defenderDice = Roll(Math.Min(2, target.Troops));
+        var pairs = Math.Min(attackerDice.Length, defenderDice.Length);
+        var attackerLosses = 0;
+        var defenderLosses = 0;
+        for (var i = 0; i < pairs; i++)
         {
-            positions[command.Origin] = origin with { Troops = origin.Troops - 1 };
-            return;
+            if (attackerDice[i] > defenderDice[i]) defenderLosses++;
+            else attackerLosses++;
         }
 
-        if (target.Troops > 1)
+        var territory = map.Territories[command.Target].Name;
+        var conquered = defenderLosses == target.Troops;
+        var battle = new BattleView(origin.Owner, target.Owner, attackerDice, defenderDice,
+            attackerLosses, defenderLosses, conquered);
+        Log(EventKind.Attacked, $"{seats[origin.Owner].Name} atacou {seats[target.Owner].Name} em {territory}.", battle);
+        attackedOrigins.Add(command.Origin);
+
+        if (!conquered)
         {
-            positions[command.Target] = target with { Troops = target.Troops - 1 };
+            positions[command.Origin] = origin with { Troops = origin.Troops - attackerLosses };
+            positions[command.Target] = target with { Troops = target.Troops - defenderLosses };
             return;
         }
 
         positions[command.Origin] = origin with { Troops = origin.Troops - command.Amount };
         positions[command.Target] = new(origin.Owner, command.Amount);
         RefreshSupply();
-        Log(EventKind.Conquered, $"{seats[origin.Owner].Name} conquistou {territory}.");
+        Log(EventKind.Conquered, $"{seats[origin.Owner].Name} conquistou {territory} de {seats[target.Owner].Name}.");
         if (positions.All(position => position.Owner != target.Owner))
         {
             remainingInRound.Remove(target.Owner);
@@ -199,6 +210,8 @@ public sealed class GameEngine
         reinforcements = 2 + Math.Min(2, Enumerable.Range(0, positions.Length)
             .Count(id => supplied[id] && positions[id].Owner == ActiveSeat) / 4);
         actionsLeft = ActionsPerTurn;
+        attackedOrigins.Clear();
+        movedTargets.Clear();
         phase = TurnPhase.Reinforcements;
         Log(EventKind.TurnStarted, $"Começou o turno de {seats[ActiveSeat].Name}.");
     }
@@ -412,6 +425,15 @@ public sealed class GameEngine
                 reachable.Enqueue(neighbor);
             }
         }
+    }
+
+    private int[] Roll(int count)
+    {
+        var dice = new int[count];
+        for (var i = 0; i < count; i++) dice[i] = random.Next(1, 7);
+        Array.Sort(dice);
+        Array.Reverse(dice);
+        return dice;
     }
 
     private bool Exists(int id) => id >= 0 && id < positions.Length;

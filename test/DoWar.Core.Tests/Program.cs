@@ -7,6 +7,7 @@ VerifyValidationAndSeed();
 VerifyHandoff();
 VerifyNoCombatDraw();
 VerifyDealOptions();
+VerifyTurnLocks();
 var simulated = Simulate(100);
 Console.WriteLine($"Mapa, privacidade, validação, sorteio e empate verificados. {simulated} partidas completas com bots.");
 
@@ -158,6 +159,40 @@ static void VerifyDealOptions()
     Check(shortGame.View() is { Round: 4, Outcome.Reason: FinishReason.Draw }, "empate no limite escolhido");
 }
 
+static void VerifyTurnLocks()
+{
+    var engine = Create(3, 11);
+    var game = engine.View();
+    var active = game.ActiveSeat;
+    var home = game.Territories.Select(territory => territory.Id).First(id =>
+        game.Territories[id].Owner == active
+        && game.Map.Territories[id].Neighbors.Any(n => game.Territories[n].Owner == active)
+        && game.Map.Territories[id].Neighbors.Any(n => game.Territories[n].Owner != active));
+    Check(engine.Apply(active, new(CommandKind.Reinforce, Target: home, Amount: game.Reinforcements)).Accepted,
+        "reforço inicial");
+    game = engine.View();
+    var enemy = game.Map.Territories[home].Neighbors.First(n => game.Territories[n].Owner != active);
+    Check(engine.Apply(active, new(CommandKind.Attack, home, enemy, 1)).Accepted, "ataque válido");
+    var ally = game.Map.Territories[home].Neighbors.First(n => game.Territories[n].Owner == active);
+    Check(!engine.Apply(active, new(CommandKind.Move, home, ally, 1)).Accepted,
+        "origem que atacou não pode mover");
+
+    game = engine.View();
+    var pivots = game.Territories.Where(territory => territory.Id != home
+        && territory.Owner == active
+        && game.Map.Territories[territory.Id].Neighbors.Any(n => game.Territories[n].Owner != active)
+        && game.Map.Territories[territory.Id].Neighbors.Any(n => n != home
+            && game.Territories[n].Owner == active && game.Territories[n].Troops >= 2)).ToArray();
+    Check(pivots.Length > 0, "território pivô para testar movimento");
+    var pivotId = pivots[0].Id;
+    var source = game.Map.Territories[pivotId].Neighbors.First(n => n != home
+        && game.Territories[n].Owner == active && game.Territories[n].Troops >= 2);
+    Check(engine.Apply(active, new(CommandKind.Move, source, pivotId, 1)).Accepted, "movimento válido");
+    var target = game.Map.Territories[pivotId].Neighbors.First(n => game.Territories[n].Owner != active);
+    Check(!engine.Apply(active, new(CommandKind.Attack, pivotId, target, 1)).Accepted,
+        "destino de movimento não pode atacar");
+}
+
 static int Simulate(int count)
 {
     var attacks = 0;
@@ -178,21 +213,46 @@ static int Simulate(int count)
             Check(after.Round is >= 1 and <= 12 && after.Round >= before.Round, "progressão da rodada");
             var delta = after.Territories.Sum(territory => territory.Troops)
                 - before.Territories.Sum(territory => territory.Troops);
-            Check(delta == (command.Kind == CommandKind.Reinforce ? command.Amount : command.Kind == CommandKind.Attack ? -1 : 0),
+            var battle = command.Kind == CommandKind.Attack
+                ? after.Events.Last(entry => entry.Battle is not null).Battle!
+                : null;
+            Check(delta == (command.Kind == CommandKind.Reinforce ? command.Amount
+                : battle is not null ? -(battle.AttackerLosses + battle.DefenderLosses) : 0),
                 "variação prevista de tropas");
-            if (command.Kind == CommandKind.Attack)
+            if (battle is not null)
             {
                 attacks++;
-                var owned = after.Territories[command.Target];
-                if (owned.Owner == before.ActiveSeat)
+                var targetBefore = before.Territories[command.Target];
+                var originAfter = after.Territories[command.Origin];
+                var targetAfter = after.Territories[command.Target];
+                Check(battle.Attacker == before.ActiveSeat && battle.Defender == targetBefore.Owner
+                    && battle.AttackerDice.Length == command.Amount
+                    && battle.DefenderDice.Length == Math.Min(2, targetBefore.Troops)
+                    && battle.AttackerDice.All(die => die is >= 1 and <= 6)
+                    && battle.DefenderDice.All(die => die is >= 1 and <= 6)
+                    && battle.AttackerDice.SequenceEqual(battle.AttackerDice.OrderByDescending(die => die))
+                    && battle.DefenderDice.SequenceEqual(battle.DefenderDice.OrderByDescending(die => die)),
+                    "dados do combate");
+                Check(battle.AttackerLosses >= 0 && battle.AttackerLosses <= battle.AttackerDice.Length
+                    && battle.DefenderLosses >= 0 && battle.DefenderLosses <= battle.DefenderDice.Length
+                    && battle.DefenderLosses <= targetBefore.Troops
+                    && battle.Conquered == (battle.DefenderLosses == targetBefore.Troops),
+                    "baixas dentro dos limites");
+                if (battle.Conquered)
                 {
                     conquests++;
-                    Check(owned.Troops == command.Amount, "ocupação com tropas comprometidas");
+                    Check(targetAfter.Owner == before.ActiveSeat && targetAfter.Troops == command.Amount
+                        && originAfter.Troops == before.Territories[command.Origin].Troops - command.Amount,
+                        "conquista com tropas comprometidas");
                 }
-                var battle = after.Events.Last(entry => entry.Battle is not null).Battle!;
-                Check(battle.AttackerRoll is >= 1 and <= 6 && battle.DefenderRoll is >= 1 and <= 6
-                    && battle.AttackerWon == (battle.AttackerRoll + battle.AttackerBonus > battle.DefenderRoll + battle.DefenderBonus),
-                    "comparação de dados");
+                else
+                {
+                    Check(targetAfter.Owner == targetBefore.Owner
+                        && targetAfter.Troops == targetBefore.Troops - battle.DefenderLosses
+                        && originAfter.Troops == before.Territories[command.Origin].Troops - battle.AttackerLosses,
+                        "baixas aplicadas nos dois lados");
+                }
+                Check(after.AttackedOrigins.Contains(command.Origin), "origem travada para mover");
                 foreach (var seat in after.Seats)
                 {
                     var depots = after.Territories.Where(territory => territory.Owner == seat.Id

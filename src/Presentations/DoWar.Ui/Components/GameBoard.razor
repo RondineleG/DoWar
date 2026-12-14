@@ -73,8 +73,7 @@ else if (game is { } match)
                                 <span>@entry.Message</span>
                                 @if (entry.Battle is { } battle)
                                 {
-                                    <span class="battle-score @(battle.AttackerWon ? "won" : "lost")"
-                                        title="@(battle.AttackerWon ? "O ataque venceu a rolagem" : "A defesa resistiu")">@(battle.AttackerRoll + battle.AttackerBonus) × @(battle.DefenderRoll + battle.DefenderBonus)</span>
+                                    <span class="battle-score @BattleTone(battle)" title="@BattleTitle(match, battle)">@DiceFaces(battle.AttackerDice) × @DiceFaces(battle.DefenderDice) · −@battle.AttackerLosses/−@battle.DefenderLosses</span>
                                 }
                                 <span class="event-round">R@entry.Round.ToString("00")</span>
                             </div>
@@ -155,7 +154,7 @@ else if (dialog == "help")
         <div class="help-rules">
             <p><strong>01 · Reforce</strong> Você recebe 2 tropas por turno, mais 1 a cada 4 territórios abastecidos (bônus máximo de +2). Um território é abastecido quando você controla um @(game?.Map.Scenario == GameScenario.Brazil ? "polo logístico" : "depósito") ou liga o território a um polo próprio por uma rede de territórios seus. Os pontos verdes no mapa marcam os seus territórios abastecidos. Selecione um território próprio e distribua as tropas.</p>
             <p><strong>02 · Opere</strong> Escolha um território seu como origem: os vizinhos que você pode atacar ficam avermelhados e os que pode receber movimento, esverdeados. Cada ataque ou movimento usa uma das três ações do turno. Preserve uma tropa de guarda na origem.</p>
-            <p><strong>03 · Ataque</strong> Comprometa de 1 a 3 tropas. O ataque rola um dado de 6 faces e soma as tropas comprometidas; a defesa rola outro dado e soma sua guarnição, limitada a 3 tropas. Quem tiver o maior total vence: o ataque tira uma tropa da defesa, e a defesa (ou o empate) tira uma tropa da sua origem. Se a guarnição for eliminada, suas tropas ocupam o território.</p>
+            <p><strong>03 · Ataque</strong> Comprometa de 1 a 3 tropas — cada tropa comprometida rola um dado de 6 faces. A defesa rola até 2 dados conforme a guarnição. Compare do maior dado ao menor: cada dado de ataque superior elimina 1 tropa da defesa; dado igual ou menor elimina 1 tropa atacante (empate favorece a defesa). Um confronto derruba no máximo 2 tropas — repita o ataque até reduzir a guarnição. Se ela zerar, suas tropas ocupam o território. Tropas que atacaram não podem se mover no turno, e tropas recém-movidas não podem atacar.</p>
             <p><strong>04 · Defenda</strong> Territórios seus com vizinhos inimigos mostram o selo de alerta no mapa. Reforce a fronteira, faça movimentos para cobrir brechas e use o fim do turno para fechar a posição.</p>
             <p><strong>05 · Encerre</strong> Cumpra sua missão secreta ao fim do turno. A partida também termina quando resta uma facção ou quando a última rodada termina em empate.</p>
         </div>
@@ -400,6 +399,18 @@ else if (dialog == "help")
     private void OpenHelp() => dialog = "help";
     private void CloseDialog() => dialog = null;
     private void DismissResult() => resultDismissed = true;
+
+    private static string DiceFaces(int[] dice) =>
+        string.Concat(dice.Select(face => "⚀⚁⚂⚃⚄⚅"[(face - 1) % 6]));
+
+    private static string? BattleTone(BattleView battle) =>
+        battle.Conquered || battle.DefenderLosses > battle.AttackerLosses ? "won"
+        : battle.AttackerLosses > battle.DefenderLosses ? "lost" : null;
+
+    private static string BattleTitle(GameSnapshot match, BattleView battle) =>
+        $"{match.Seats[battle.Attacker].Name} × {match.Seats[battle.Defender].Name} — " +
+        $"ataque perdeu {battle.AttackerLosses}, defesa perdeu {battle.DefenderLosses}" +
+        (battle.Conquered ? ", território conquistado" : "");
 
     private static string ResultTitle(GameSnapshot match, MatchOutcome outcome) =>
         outcome.Winner is int id ? $"{match.Seats[id].Name} venceu" : "A partida terminou empatada";
